@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { realTex } from "./realtex";
 import type { Ctx } from "./context";
 import { ROAD0, ROAD1, WALK_N0, WALK_S1 } from "./streetCoords";
 import { TAU, ball, cyl, group, mesh, rbox } from "./lib";
@@ -9,11 +10,13 @@ import { buildRoadCar, type RoadCarKind } from "./vehicles";
 /* ------------------------------------------------------------------ */
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
+const WEAVE = realTex.fabric([3, 3]);
+
 function cloth(color: number, roughness = 0.88): THREE.MeshStandardMaterial {
   const key = `${color}:${roughness}`;
   const hit = matCache.get(key);
   if (hit) return hit;
-  const m = new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.35 });
+  const m = new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.35, bumpMap: WEAVE, bumpScale: 0.006 });
   matCache.set(key, m);
   return m;
 }
@@ -59,7 +62,7 @@ interface Look {
 }
 
 function makeHuman(ctx: Ctx, look: Look, seed: number): HumanRig {
-  const skin = cloth(look.skin, 0.72);
+  const skin = cloth(look.skin, 0.62);
   const shirt = cloth(look.shirt, 0.92);
   const pants = cloth(look.pants, 0.9);
   const hair = cloth(look.hair, 0.95);

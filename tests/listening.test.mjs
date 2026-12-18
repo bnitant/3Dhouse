@@ -12,8 +12,8 @@ async function loadData(module) {
 const [{ ListeningQueue }, { SONGS: songs }] = await Promise.all([loadData("listeningQueue"), loadData("songs")]);
 
 test("the supplied playlist advances in order and loops, including backwards", () => {
-  assert.equal(songs.length, 14);
-  assert.equal(new Set(songs.map((s) => s.id)).size, 14);
+  assert.equal(songs.length, 26);
+  assert.equal(new Set(songs.map((s) => s.id)).size, 26);
   const q = new ListeningQueue(songs.length);
   assert.equal(q.shuffled, true);
   q.toggleShuffle();
@@ -22,7 +22,7 @@ test("the supplied playlist advances in order and loops, including backwards", (
     q.step(1);
   }
   assert.equal(q.current, 0);
-  assert.equal(q.step(-1), 13);
+  assert.equal(q.step(-1), 25);
 });
 
 test("shuffle finishes every track before repeating and preserves Previous at the seam", () => {

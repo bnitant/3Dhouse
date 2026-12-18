@@ -9,6 +9,8 @@ export interface SoundHooks {
   swingCreak(volume: number): void;
   birdChirp(volume: number, pitch?: number): void;
   bump(strength: number): void;
+  /** Snow play: a thrown ball's whoosh, its soft burst, and packing a snowman. */
+  snow?(kind: "throw" | "hit" | "pack", volume: number): void;
 }
 
 export interface Animated {

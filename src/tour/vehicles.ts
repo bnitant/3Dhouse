@@ -51,6 +51,59 @@ const BARREL = new THREE.MeshStandardMaterial({ color: 0x2b2c30, metalness: 0.7,
 const BRAKE_DISC = new THREE.MeshStandardMaterial({ color: 0x8f9296, metalness: 0.85, roughness: 0.36 });
 const CALIPER = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.45, metalness: 0.2 });
 
+/** Procedural tyre: sidewall rings on the flanks, chevron tread across the contact band. */
+const TYRE = (() => {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#17181b";
+  g.fillRect(0, 0, 512, 128);
+  g.fillStyle = "#1e1f24";
+  g.fillRect(0, 0, 512, 26);
+  g.fillRect(0, 102, 512, 26);
+  g.strokeStyle = "rgba(255,255,255,0.10)";
+  g.lineWidth = 2;
+  for (const y of [10, 18, 110, 118]) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(512, y);
+    g.stroke();
+  }
+  g.fillStyle = "#101114";
+  g.fillRect(0, 34, 512, 60);
+  g.strokeStyle = "rgba(0,0,0,0.85)";
+  g.lineWidth = 5;
+  for (const y of [44, 84]) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(512, y);
+    g.stroke();
+  }
+  g.lineWidth = 7;
+  g.strokeStyle = "rgba(0,0,0,0.9)";
+  for (let x = -32; x < 544; x += 32) {
+    g.beginPath();
+    g.moveTo(x, 92);
+    g.lineTo(x + 16, 64);
+    g.lineTo(x, 36);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x + 16, 92);
+    g.lineTo(x + 32, 64);
+    g.lineTo(x + 16, 36);
+    g.stroke();
+  }
+  g.fillStyle = "rgba(255,255,255,0.05)";
+  for (let i = 0; i < 500; i++) g.fillRect(Math.random() * 512, Math.random() * 128, 2, 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(30, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 0.4, roughness: 0.94, envMapIntensity: 0.25 });
+})();
+
 /**
  * A proper alloy wheel: profiled tyre with rounded shoulders, a recessed rim barrel
  * with a polished lip, five twin spokes, hub, centre cap, lug nuts, and a brake disc
@@ -88,7 +141,7 @@ export function makeWheel(M: Mats, r: number, width: number, outer: 1 | -1) {
       ],
       36,
     ),
-    M.rubber,
+    TYRE,
     0,
   );
   tyre.castShadow = true;
@@ -460,7 +513,7 @@ export function buildSportsBike(ctx: Ctx, x: number, z: number, ry = 0) {
   /* ----------------------------------- wheels ----------------------------------- */
   for (const wx of [-0.72, 0.74]) {
     const spin = group(g, wx, 0.34, 0);
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.052, 14, 36), M.rubber);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.052, 14, 36), TYRE);
     tire.castShadow = true;
     spin.add(tire);
     const tread = new THREE.Mesh(new THREE.TorusGeometry(0.288, 0.02, 8, 36), M.rubber);

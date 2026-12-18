@@ -7,8 +7,8 @@ import { buildGroundFloor } from "./roomsGround";
 import { buildFirstFloor } from "./roomsUpper";
 import { buildSite } from "./site";
 import { buildLuxury } from "./luxury";
-import { buildNightSky } from "./nightSky";
-import { buildWeather } from "./weather";
+import { buildNightSky, type NightSky } from "./nightSky";
+import { buildWeather, type Weather } from "./weather";
 import { buildGardenBirds } from "./birds";
 import { buildStreetLife } from "./life";
 
@@ -118,6 +118,10 @@ export interface BuiltWorld {
   getRain(): boolean;
   setSnow(on: boolean): void;
   getSnow(): boolean;
+  /** Settled-snow interaction: depth, tracks, snowballs and snowmen. */
+  snow: Pick<Weather, "snowDepth" | "snowAt" | "setOnFoot" | "throwSnowball" | "buildSnowman">;
+  /** Moon and planets, for the telescope. */
+  sky: NightSky;
   setTimeOfDay(mode: DayMode): void;
   getTimeOfDay(): DayMode;
   setAdjust(a: Partial<Adjust>): void;
@@ -143,7 +147,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     telescopes: [],
     root: new THREE.Group(),
   };
-  ctx.root.name = "Aurelia – the courtyard house";
+  ctx.root.name = "Diku – the courtyard house";
   scene.add(ctx.root);
 
   /* ---------------------------- sky & environment ---------------------------- */
@@ -173,8 +177,8 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   let mode: DayMode = "afternoon";
   ctx.isNight = () => mode === "night";
 
-  buildNightSky(ctx, new THREE.Vector3(...PRESETS.night.keyPos));
-  const weather = buildWeather(ctx);
+  const sky = buildNightSky(ctx, new THREE.Vector3(...PRESETS.night.keyPos));
+  const weather = buildWeather(ctx, renderer);
   const base = mkDome(skies[mode], 320, -20);
   const fade = mkDome(skies[mode], 316, -19);
   fade.mat.opacity = 0;
@@ -355,7 +359,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
 
   const setQuality = (high: boolean) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.7 : 1.2));
-    key.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+    key.shadow.mapSize.set(high ? 4096 : 1024, high ? 4096 : 1024);
     if (key.shadow.map) {
       key.shadow.map.dispose();
       (key.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
@@ -381,6 +385,8 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
       apply();
     },
     getSnow: weather.getSnow,
+    snow: weather,
+    sky,
     setTimeOfDay,
     getTimeOfDay: () => mode,
     setAdjust: (a) => {

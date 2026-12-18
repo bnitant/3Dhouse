@@ -67,28 +67,28 @@ function groundMats(): GroundMats {
       envMapIntensity: 0.2,
     }),
     pavers: new THREE.MeshStandardMaterial({
-      map: realTex.concreteFloor([2, 10]),
-      color: 0xd8cbb2,
-      normalMap: realTex.concreteFloorNormal([2, 10]),
-      normalScale: new THREE.Vector2(0.6, 0.6),
-      roughnessMap: realTex.concreteFloorRoughness([2, 10]),
-      roughness: 0.92,
+      map: realTex.pavers([2, 10]),
+      color: 0xded7c9,
+      normalMap: realTex.paversNormal([2, 10]),
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: realTex.paversRoughness([2, 10]),
+      roughness: 0.95,
       envMapIntensity: 0.25,
     }),
     paving: new THREE.MeshStandardMaterial({
-      map: realTex.concreteFloor([5, 6]),
-      color: 0xcbbfa9,
-      normalMap: realTex.concreteFloorNormal([5, 6]),
-      normalScale: new THREE.Vector2(0.62, 0.62),
-      roughnessMap: realTex.concreteFloorRoughness([5, 6]),
-      roughness: 0.9,
+      map: realTex.pavers([5, 6]),
+      color: 0xdbd2bf,
+      normalMap: realTex.paversNormal([5, 6]),
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: realTex.paversRoughness([5, 6]),
+      roughness: 0.92,
       envMapIntensity: 0.25,
     }),
     earth: new THREE.MeshStandardMaterial({
-      map: realTex.asphalt([12, 12]),
-      color: 0x776551,
-      normalMap: realTex.asphaltNormal([12, 12]),
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      map: realTex.soil([10, 10]),
+      color: 0xc0af98,
+      normalMap: realTex.soilNormal([10, 10]),
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughness: 1,
     }),
     bayLine: new THREE.MeshStandardMaterial({ color: 0xd7cdbb, roughness: 0.8 }),
@@ -767,7 +767,7 @@ function buildEnclosure(ctx: Ctx) {
   // Brushed-brass gate signage plaques mounted cleanly on the outer face of the stone piers
   addDoorPlaque(ctx, "G1 · Main Gate", (sx(26) + sx(28)) / 2, 2.16, PZ1 + 0.02, 0, 0.56, 0.14);
   addDoorPlaque(ctx, "G2 · Car Gate", (sx(34) + sx(36)) / 2, 2.16, PZ1 + 0.02, 0, 0.56, 0.14);
-  addDoorPlaque(ctx, "Aurelia · Parking", (sx(57.5) + sx(59.5)) / 2, 2.16, PZ1 + 0.02, 0, 0.58, 0.14);
+  addDoorPlaque(ctx, "Diku · Parking", (sx(57.5) + sx(59.5)) / 2, 2.16, PZ1 + 0.02, 0, 0.58, 0.14);
   void G;
 }
 

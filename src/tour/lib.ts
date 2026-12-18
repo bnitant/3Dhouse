@@ -680,16 +680,33 @@ export function createMaterials() {
   const fabricStd = (o: THREE.MeshStandardMaterialParameters) =>
     std({ map: fabricMap, bumpMap: fabricMap, bumpScale: 0.014, ...o });
 
+  // Fine organic grain so foliage and bark never read as flat plastic.
+  const grainTex = canvasTexture(256, 256, (g, w, h) => {
+    const r = makeRng(31);
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      const v = 96 + Math.floor(r() * 80);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath();
+      g.arc(r() * w, r() * h, 1 + r() * 3.2, 0, TAU);
+      g.fill();
+    }
+  });
+  grainTex.colorSpace = THREE.NoColorSpace;
+
   const mats = {
-    plaster: std({ color: 0xf0ebe1, roughness: 0.93, bumpMap: realTex.concreteFloorNormal([3, 3]), bumpScale: 0.012 }),
-    plasterBright: std({ color: 0xf7f3ec, roughness: 0.92, bumpMap: realTex.concreteFloorNormal([3, 3]), bumpScale: 0.008 }),
-    ceiling: std({ color: 0xfaf8f4, roughness: 0.96, bumpMap: realTex.concreteFloorNormal([3, 3]), bumpScale: 0.005 }),
-    exterior: std({ color: 0xece5d8, roughness: 0.86, bumpMap: realTex.concreteFloorNormal([4, 4]), bumpScale: 0.01 }),
-    exteriorAccent: std({ color: 0xd9cfbf, roughness: 0.82, bumpMap: realTex.concreteFloorNormal([4, 4]), bumpScale: 0.01 }),
+    plaster: std({ map: realTex.plaster([3, 3]), color: 0xf5efe4, roughness: 0.94, normalMap: realTex.plasterNormal([3, 3]), normalScale: new THREE.Vector2(0.32, 0.32) }),
+    plasterBright: std({ map: realTex.plaster([3, 3]), color: 0xfbf7ee, roughness: 0.93, normalMap: realTex.plasterNormal([3, 3]), normalScale: new THREE.Vector2(0.22, 0.22) }),
+    ceiling: std({ map: realTex.plaster([4, 4]), color: 0xfcfaf5, roughness: 0.97, normalMap: realTex.plasterNormal([4, 4]), normalScale: new THREE.Vector2(0.15, 0.15) }),
+    exterior: std({ map: realTex.plaster([6, 6]), color: 0xece3d0, roughness: 0.88, normalMap: realTex.plasterNormal([6, 6]), normalScale: new THREE.Vector2(0.5, 0.5) }),
+    exteriorAccent: std({ map: realTex.plaster([6, 6]), color: 0xd9cbae, roughness: 0.86, normalMap: realTex.plasterNormal([6, 6]), normalScale: new THREE.Vector2(0.5, 0.5) }),
     basalt: std({ color: 0x4b4a46, roughness: 0.7, bumpMap: realTex.concreteFloorNormal([3, 3]), bumpScale: 0.014 }),
     concrete: std({ map: realTex.concreteFloor([3, 3]), color: 0xd8d2c7, roughness: 1, roughnessMap: realTex.concreteFloorRoughness([3, 3]), normalMap: realTex.concreteFloorNormal([3, 3]), normalScale: new THREE.Vector2(0.7, 0.7) }),
     stone: std({ map: realTex.concreteFloor([4, 4]), color: 0xd6cdbd, roughness: 0.9, roughnessMap: realTex.concreteFloorRoughness([4, 4]), normalMap: realTex.concreteFloorNormal([4, 4]), normalScale: new THREE.Vector2(0.65, 0.65) }),
     stoneDark: std({ map: realTex.concreteFloor([4, 4]), color: 0x8f887d, roughness: 0.92, roughnessMap: realTex.concreteFloorRoughness([4, 4]), normalMap: realTex.concreteFloorNormal([4, 4]), normalScale: new THREE.Vector2(0.72, 0.72) }),
+    granite: std({ map: realTex.granite([2, 2]), color: 0xdfe3e6, roughness: 0.34, normalMap: realTex.graniteNormal([2, 2]), normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 0.75 }),
+    roofTiles: std({ map: realTex.roofTiles([3, 4]), color: 0xf0e4d4, roughness: 0.82, normalMap: realTex.roofTilesNormal([3, 4]), normalScale: new THREE.Vector2(0.9, 0.9) }),
     trim: std({ color: 0x3a332c, roughness: 0.6 }),
     charcoal: std({ color: 0x22211f, roughness: 0.8 }),
     black: std({ color: 0x0f0f10, roughness: 0.5 }),
@@ -716,8 +733,8 @@ export function createMaterials() {
     oliveLight: fabricStd({ color: 0x8a8d72, roughness: 0.95 }),
     terracotta: fabricStd({ color: 0xa65c3d, roughness: 0.86 }),
     rust: fabricStd({ color: 0x8a4a32, roughness: 0.92 }),
-    leatherCognac: std({ color: 0x8b552f, roughness: 0.6, bumpMap: realTex.fabric([2, 2]), bumpScale: 0.008 }),
-    leatherCharcoal: std({ color: 0x2e2c2b, roughness: 0.62, bumpMap: realTex.fabric([2, 2]), bumpScale: 0.008 }),
+    leatherCognac: std({ map: realTex.leather([1.5, 1.5]), color: 0xe6c39a, roughness: 0.58, normalMap: realTex.leatherNormal([1.5, 1.5]), normalScale: new THREE.Vector2(0.55, 0.55) }),
+    leatherCharcoal: std({ map: realTex.leather([1.5, 1.5]), color: 0x55565c, roughness: 0.6, normalMap: realTex.leatherNormal([1.5, 1.5]), normalScale: new THREE.Vector2(0.55, 0.55) }),
     velvetOlive: fabricStd({ color: 0x4c5240, roughness: 0.98 }),
     velvetCamel: fabricStd({ color: 0xb28b63, roughness: 0.97 }),
     velvetCream: fabricStd({ color: 0xe2d5c1, roughness: 0.97 }),
@@ -748,12 +765,12 @@ export function createMaterials() {
     bulb: new THREE.MeshBasicMaterial({ color: 0xfff2d6, toneMapped: false }),
     ledWarm: new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }),
     ledCool: new THREE.MeshBasicMaterial({ color: 0x9fe6ff, toneMapped: false }),
-    soil: std({ color: 0x3c2c20, roughness: 0.98 }),    petalRose: std({ color: 0xd9556f, roughness: 0.85 }),
+    soil: std({ map: realTex.soil([2, 2]), color: 0xcbb79e, roughness: 1, normalMap: realTex.soilNormal([2, 2]), normalScale: new THREE.Vector2(0.8, 0.8) }),    petalRose: std({ color: 0xd9556f, roughness: 0.85 }),
     petalWhite: std({ color: 0xf1e6d8, roughness: 0.88 }),
-    bark: std({ color: 0x54402f, roughness: 0.95 }),
-    leaf: std({ color: 0x3f5b33, roughness: 0.9 }),
-    leafLight: std({ color: 0x6d8a4c, roughness: 0.9 }),
-    hedge: std({ color: 0x35502f, roughness: 0.95 }),
+    bark: std({ color: 0x54402f, roughness: 0.95, bumpMap: grainTex, bumpScale: 0.03 }),
+    leaf: std({ color: 0x3f5b33, roughness: 0.9, bumpMap: grainTex, bumpScale: 0.02 }),
+    leafLight: std({ color: 0x6d8a4c, roughness: 0.9, bumpMap: grainTex, bumpScale: 0.018 }),
+    hedge: std({ color: 0x35502f, roughness: 0.95, bumpMap: grainTex, bumpScale: 0.025 }),
     water: phys({
       color: 0x4d7a86,
       roughness: 0.08,

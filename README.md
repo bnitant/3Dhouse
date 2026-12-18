@@ -1,4 +1,4 @@
-# Aurelia — The Courtyard House
+# Diku — The Courtyard House
 
 An interactive architectural showcase: browse the floor plans, then walk a fully built
 two-storey family house in first person. Built with **React 19 + Vite 7 + Tailwind CSS 4 +
@@ -16,7 +16,7 @@ lawn, upholstery, joinery and timber floors.
 | **3D walkthrough** | First-person walk with a joystick on touch, `WASD`/arrows + mouse-look on desktop |
 | **Garden** | Lawn, flower beds, jhula, basin, stepping stones, carport with sports car, SUV and motorcycle |
 | **House** | Four bedrooms, four baths + guest WC, living room, kitchen/dining, prayer room, study, laundry, 8-seat theatre and the reworked gaming room |
-| **Terrace** | Solar array, sky lounge, garden jhula, stair mumty |
+| **Terrace** | Solar array, telescope, sky lounge, garden jhula, stair mumty |
 | **Scene dock** | Day / golden hour / night, sun, lamps, exposure, haze, FOV, walk speed, run, head-bob, quality, photo download, sound toggle |
 
 ### New in this revision
@@ -30,9 +30,16 @@ lawn, upholstery, joinery and timber floors.
 - **A living street:** six animated residents (including a jogger, a child and a dog
   walker), a dog on a lead, a cat patrolling the garden wall, and four vehicles driving
   their correct lanes. Traffic brakes smoothly if you step into the road.
-- **Real texture maps:** CC0/Apache-licensed photographic maps for lawn grass (+ normal),
-  hessian-backed upholstery and walnut/teak/oak timber, plus real oak floors. See
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Real texture maps everywhere:** the whole world was re-textured with CC0/Apache
+  photographic PBR sets (diffuse + normal + roughness) — herringbone parquet in the
+  living room and all four bedrooms, stone mosaic tiles in the baths, granite-look
+  stone tiles on the terrace and in the kitchen, polished granite worktops and island,
+  lime-plaster walls inside and out, real leather on the sofas, interlocking concrete
+  pavers on the driveway, footpaths and avenue sidewalks, farm soil in the flower
+  beds, clay roof tiles on the balcony canopies, and treaded tyres on every vehicle.
+  Residents' clothes now have a woven bump and softer skin shading. The floor plan,
+  layout, furniture placement and collision are unchanged — only surfaces, materials
+  and shading were upgraded (plus 4096px shadows on high quality).
 - **Balcony canopies:** both first-floor bedroom balconies now have a sloped terracotta
   tile roof with a brass gutter and downpipe, teak rafters, soffit LED line, recessed warm
   downlights, two real point lights and teak brackets. Birds can perch on the rails of both
@@ -84,7 +91,7 @@ the vinyl-screen tablet, beneath three pendant lanterns.
   or **Stand up** returns you to the clear spot between the sofa and the table.
 - **T** or **Use the tablet** opens the listening tablet, including while seated.
   This releases pointer lock and suspends walking and camera input until the panel closes.
-- The playlist contains the 14 supplied YouTube songs, with their titles and artists.
+- The playlist contains the 26 supplied YouTube songs, with their titles and artists.
   Playback advances in order and loops. Shuffle makes a permutation of the full list,
   not a series of independent random choices. Repeat one is available separately.
 - **Esc** or the tablet's close button puts the tablet down without pausing or reloading
@@ -93,12 +100,19 @@ the vinyl-screen tablet, beneath three pendant lanterns.
   tablet's **Stop music** control explicitly ends playback.
 - Music needs a network connection and embeddable YouTube videos. Some browsers require
   pressing Play in the embedded video. No audio files are downloaded or extracted.
-- **Night** reveals a bigger cratered moon, seven textured planets (Mercury, Venus,
-  Mars, Jupiter, ringed Saturn, Uranus and Neptune) placed from approximate Keplerian
-  ephemerides for the current date and drifting slowly as time passes, a much denser
-  star field, frequent long-tailed shooting stars, seven satellites, 260 textured
-  pulsing fireflies and six tangled, shader-animated aurora ribbons. Clouds drift
-  slowly during the day and fade to silver at night.
+- **Night** shows a very large moon and the seven planets wearing **real photographic
+  texture maps** (Solar System Scope / NASA data), lit with a soft terminator and limb
+  darkening; Saturn carries its real ring map. They are laid out on a wide arc so that
+  no two are closer than about 20° and all of them stand 30°+ above the horizon —
+  Mercury, Venus, Mars, Jupiter and Saturn sweep west to north above the solar array,
+  the moon hangs north-east along the moonlight, Uranus and Neptune continue east.
+  Sizes follow the real ranking (Jupiter > Saturn > Uranus > Neptune > Venus > Mars >
+  Mercury), compressed so even Mercury is a naked-eye disc; the moon is far bigger
+  than all of them. The layout is curated rather than an ephemeris: the planets no
+  longer follow their true positions for today's date. Around them: a dense star
+  field, long-tailed shooting stars, seven satellites, 260 fireflies, and a much larger
+  aurora — thirteen tall shader-animated curtains that wrap the whole sky, bright
+  along the lower border and fading from green into violet and rose.
 - **Sunrise** (Day) shows a big low sun rising in the east-south-east; **Golden**
   shows it setting west-north-west. Both use a higher-resolution sky with shaded
   cumulus, wisps of cirrus and a limb-darkened, granulated sun with layered corona
@@ -106,19 +120,39 @@ the vinyl-screen tablet, beneath three pendant lanterns.
 - **Rain** in the Scene menu toggles 1,100 gusting, wind-slanted instanced raindrops,
   expanding splash rings, low mist and a procedural rain sound bed outdoors. It stays
   off indoors and can be switched off at any time.
-- **Snow** toggles fast-falling textured flakes; over about 45 seconds a white blanket
-  gradually covers the ground, terrace, mumty roof, carport canopy and swing apron,
-  then melts away after snowfall stops.
+- **Snow** is a small simulation rather than a white overlay:
+  - Two layers of flakes fall and swirl; snow first settles in patches that grow and
+    merge into a full blanket over about 45 seconds, and melts back the same way.
+  - The settled surface uses a **real photographic snow texture** (albedo + normal
+    map, Poly Haven `snow_02`) with soft drifts and ice-crystal glitter that flashes
+    as you move. It covers the whole site and the roof terrace, stays out from under
+    the house and carport roof, and caps the mumty roof, canopy and swing pad.
+  - **Your footsteps stay in the snow.** Each stride presses an alternating left/right
+    boot print into a top-down compression map (GPU-stamped, ~1–2 cm per texel) that
+    the snow shader turns into shaded, blue-shadowed dents. While it keeps snowing,
+    old tracks slowly refill. Walking kicks up powder and crunches underfoot.
+  - **Throw snowballs** with **B**, a left click while the mouse is captured, or the
+    on-screen button. They fly on a real arc and burst into powder: a crater where
+    they land in snow, a white splat on walls, parapets and gates, and a wobble from
+    any snowman they hit.
+  - **Build a snowman** with **N** (or the button): it rolls up a step ahead of you
+    with a hat, scarf, carrot nose and twig arms, leaves scuffed snow around it, is
+    solid to walk around (up to six at a time) and slumps away when the snow melts.
 - Both jhulas have been rotated 180° and swing faster. At either one, approach from
   the front and press **F** (or tap **Sit on the jhula**). The camera follows the seat
   as it swings. Press F or tap **Stand up** to return to a safe spot in front. The
   garden jhula faces the carport, the terrace jhula faces the stairwell door, and the
   two garden benches now sit in a proper arc behind the garden swing.
-- The **terrace telescope** stands by the east parapet. Walk up and press **G** (or
-  tap **Look through telescope**): the tube turns in 360° to the highest visible
-  target, the view zooms to the eyepiece, and the ←/→ keys (or the on-screen arrows)
-  cycle Moon → Jupiter → Saturn → Mars → Venus → Mercury → Neptune → Uranus. **Esc**,
-  **G** or the close button returns you to walking.
+- The **terrace telescope** now stands in front of the solar array, straight ahead of
+  the stair-tower door (also under **Places → Telescope**), facing the arc of planets.
+  Walk up and press **G** (or tap **Look through telescope**): it opens on the highest
+  body and ←/→ (or the arrows) step west → east through Mercury, Venus, Mars,
+  Jupiter, Saturn, Moon, Uranus and Neptune.
+  - **Zoom** from 0.25× to 3.2× with the mouse wheel, a two-finger pinch, **+ / −**
+    (or ↑ / ↓) or the − / + buttons.
+  - **Rotate the planet** like a globe by dragging with the mouse or a finger (or
+    **W A S D**). **R**, or the zoom read-out, resets zoom and rotation.
+  - **Esc**, **G** or the close button returns you to walking.
 
 ## Controls
 
@@ -129,6 +163,8 @@ the vinyl-screen tablet, beneath three pendant lanterns.
 - **Place rail:** jump to any curated room or outdoor stop in the Scene dock
 - **Menus:** `Esc` or `M` shows/hides them; on touch use the small menu button
 - **Mute:** speaker button in the header
+- **Snow play:** `B` throws a snowball, `N` builds a snowman (once snow has settled)
+- **Telescope:** `G` to look, drag to rotate, wheel / pinch / `+` `-` to zoom, `R` to reset
 
 ## Development
 
@@ -153,13 +189,14 @@ src/
     PlansView.tsx          SVG floor-plan sheets
     TabletPlayer.tsx       listening tablet and persistent YouTube player
   data/
-    songs.ts               the 14 supplied videos, titles and artists
+    songs.ts               the 26 supplied videos, titles and artists
     listeningQueue.ts      ordered and shuffled passes, including wraparound
     youtube.ts             lazy IFrame API loader
   tour/
     core.ts                dimensions, collision world, tour stops
     world.ts               scene assembly, lighting, time of day
-    nightSky.ts            cratered moon, halos, meteors, satellites, fireflies
+    nightSky.ts            real-texture moon and planets, aurora, meteors, satellites, fireflies
+    weather.ts             clouds, rain, and the snow simulation (tracks, snowballs, snowmen)
     shell.ts               structure, stairs, doors, windows, facade
     roomsGround.ts         ground-floor rooms and furniture
     roomsUpper.ts          upper floor including gaming room and theatre
@@ -176,6 +213,7 @@ src/
     realtex.ts             real photographic texture loader
     vehicles.ts            car, SUV and motorcycle builders
   assets/tex/              inlined real texture maps
+  assets/sky/              inlined moon, planet and ring maps
   types/assets.d.ts        image module typings
 ```
 

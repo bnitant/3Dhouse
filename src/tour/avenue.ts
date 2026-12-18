@@ -61,11 +61,11 @@ export function buildAvenue(ctx: Ctx) {
     envMapIntensity: 0.22,
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
-    map: realTex.concreteFloor([36, 2]),
+    map: realTex.pavers([36, 2]),
     color: 0xd8cbb2,
-    normalMap: realTex.concreteFloorNormal([36, 2]),
+    normalMap: realTex.paversNormal([36, 2]),
     normalScale: new THREE.Vector2(0.6, 0.6),
-    roughnessMap: realTex.concreteFloorRoughness([36, 2]),
+    roughnessMap: realTex.paversRoughness([36, 2]),
     roughness: 0.94,
     envMapIntensity: 0.25,
   });
@@ -331,7 +331,7 @@ export function buildAvenue(ctx: Ctx) {
     g.font = "600 44px Georgia, serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText("AURELIA LANE", w / 2, h / 2 - 12);
+    g.fillText("DIKU LANE", w / 2, h / 2 - 12);
     g.fillStyle = "#d9bd88";
     g.font = "600 22px Manrope, Arial, sans-serif";
     g.fillText("← PARK  ·  CLUBHOUSE →", w / 2, h / 2 + 30);

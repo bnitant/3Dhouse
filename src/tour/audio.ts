@@ -318,7 +318,7 @@ export class Ambience {
    * Surface-aware footstep fired on every half stride of the walk cycle.
    * `surface` adapts tone for stairs (hollow step), outdoor lawn/pavers, or indoor stone/wood.
    */
-  step(running: boolean, surface: "indoor" | "outdoor" | "stairs" = "indoor") {
+  step(running: boolean, surface: "indoor" | "outdoor" | "stairs" | "snow" = "indoor") {
     const ac = this.ac;
     if (!ac || !this.master || !this.noise || this.muted) return;
     const t = ac.currentTime;
@@ -368,6 +368,20 @@ export class Ambience {
       o.start(start);
       o.stop(start + dur + 0.02);
     };
+
+    if (surface === "snow") {
+      // Settled snow: no heel strike, just a slow compressing crunch with a dry squeak on top.
+      noiseBurst(t, 0.21, 0.19 * level, 0.5 + V * 0.2, "bandpass", 1450 + V * 500, 0.9, 0.022);
+      noiseBurst(t + 0.03, 0.17, 0.1 * level, 0.85, "highpass", 3300, 0.6, 0.03);
+      noiseBurst(t + 0.015, 0.13, 0.11 * level, 0.3, "lowpass", 250, 0.7, 0.015);
+      thud(t, 90 + V * 8, 54, 0.1, 0.05 * level);
+      const crystals = running ? 6 : 4;
+      for (let i = 0; i < crystals; i++) {
+        const at = t + 0.02 + Math.random() * 0.14;
+        noiseBurst(at, 0.016 + Math.random() * 0.02, 0.03 * level * (0.4 + Math.random() * 0.6), 1.6 + Math.random(), "bandpass", 2600 + Math.random() * 2200, 2.2, 0.002);
+      }
+      return;
+    }
 
     if (surface === "stairs") {
       // Hollow teak tread under a hard sole: bright heel tick, low body knock and an occasional creak.
@@ -421,6 +435,51 @@ export class Ambience {
       noiseBurst(t + 0.01, 0.2, 0.02 * level, 1.05, "bandpass", 560, 0.6, 0.03);
     }
     if (V > 0.6) noiseBurst(t + 0.018, 0.018, 0.016 * level, 1.9, "highpass", 3100, 0.7, 0.002);
+  }
+
+  /** Snow play: the whoosh of a thrown snowball, its soft powdery burst, and packing a snowman. */
+  snow(kind: "throw" | "hit" | "pack", volume = 1) {
+    const ac = this.ac;
+    if (!ac || !this.master || !this.noise || this.muted) return;
+    const v = Math.max(0.05, Math.min(1, volume));
+    const t = ac.currentTime;
+    const burst = (start: number, dur: number, gain: number, rate: number, type: BiquadFilterType, from: number, to: number, q: number, attack: number) => {
+      const src = ac.createBufferSource();
+      src.buffer = this.noise!;
+      src.loop = true;
+      src.playbackRate.value = rate;
+      const f = ac.createBiquadFilter();
+      f.type = type;
+      f.Q.value = q;
+      f.frequency.setValueAtTime(from, start);
+      f.frequency.exponentialRampToValueAtTime(to, start + dur);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * v), start + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      src.connect(f).connect(g).connect(this.master!);
+      src.start(start, Math.random() * 1.5);
+      src.stop(start + dur + 0.03);
+    };
+    if (kind === "throw") {
+      burst(t, 0.1, 0.1, 0.5, "bandpass", 1500, 1900, 0.9, 0.02); // the scoop
+      burst(t + 0.07, 0.24, 0.085, 1, "bandpass", 480, 1700, 1.4, 0.07); // the whoosh
+    } else if (kind === "hit") {
+      burst(t, 0.16, 0.3, 0.7, "lowpass", 900, 220, 0.7, 0.004);
+      burst(t + 0.01, 0.2, 0.12, 1.1, "highpass", 2600, 3600, 0.5, 0.01);
+      const o = ac.createOscillator();
+      const og = ac.createGain();
+      o.frequency.setValueAtTime(120, t);
+      o.frequency.exponentialRampToValueAtTime(50, t + 0.1);
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.exponentialRampToValueAtTime(0.16 * v, t + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.connect(og).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.15);
+    } else {
+      for (let i = 0; i < 6; i++) burst(t + i * 0.26 + Math.random() * 0.05, 0.22, 0.17, 0.5 + Math.random() * 0.2, "bandpass", 1300 + Math.random() * 500, 1700, 0.9, 0.03);
+    }
   }
 
   /** Dull thud + brief rattle when dashing or bumping into a wall/object. */

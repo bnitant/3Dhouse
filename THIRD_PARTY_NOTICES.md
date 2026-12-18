@@ -27,6 +27,38 @@ All textures were resized and colour-graded for the single-file web build.
   - `asphalt_03` → `asphalt.jpg`, `asphalt-n.jpg`, `asphalt-r.jpg`
   - `concrete_floor_worn_02` → `concrete-floor.jpg`, `concrete-floor-n.jpg`, `concrete-floor-r.jpg`
   - `marble_01` → `marble.jpg`, `marble-n.jpg`, `marble-r.jpg`
+  - `snow_02` → `snow.jpg` (dark debris specks lifted so the tiling does not show),
+    `snow-n.jpg`
+  - Full re-texture pass (all CC0, resized/compressed for the inline build), in
+    `src/assets/tex/`:
+    - `herringbone_parquet` → `parquet.jpg`, `parquet-n.jpg`, `parquet-r.jpg`
+    - `marble_tiles` → `marbleTiles.jpg`, `marbleTiles-n.jpg`, `marbleTiles-r.jpg`
+    - `grey_plaster` → `plaster.jpg` (desaturated and lifted toward warm white in
+      post so it reads as fresh lime plaster), `plaster-n.jpg`
+    - `brown_leather` → `leather.jpg`, `leather-n.jpg`
+    - `concrete_pavers` → `pavers.jpg`, `pavers-n.jpg`, `pavers-r.jpg`
+    - `granite_tile` → `granite.jpg`, `granite-n.jpg`
+    - `farm_soil` → `soil.jpg`, `soil-n.jpg`
+    - `mixed_stone_tiles` → `stoneTiles.jpg`, `stoneTiles-n.jpg`, `stoneTiles-r.jpg`
+    - `clay_roof_tiles` → `roofTiles.jpg`, `roofTiles-n.jpg`
+
+## Solar System Scope
+
+- Source: <https://www.solarsystemscope.com/textures/>
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  <https://creativecommons.org/licenses/by/4.0/>. Attribution: "Planet textures by
+  Solar System Scope (solarsystemscope.com), based on NASA elevation and imagery data."
+- Files used, recompressed (and in three cases downsized) for the inline build, in
+  `src/assets/sky/`:
+  - `2k_moon.jpg` → `moon.jpg`
+  - `2k_mercury.jpg` → `mercury.jpg`
+  - `2k_venus_atmosphere.jpg` → `venus.jpg`
+  - `2k_mars.jpg` → `mars.jpg`
+  - `2k_jupiter.jpg` → `jupiter.jpg`
+  - `2k_saturn.jpg` → `saturn.jpg`
+  - `2k_saturn_ring_alpha.png` → `saturn-ring.png`
+  - `2k_uranus.jpg` → `uranus.jpg`
+  - `2k_neptune.jpg` → `neptune.jpg`
 
 ## Research references
 

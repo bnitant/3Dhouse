@@ -3,94 +3,70 @@ import type { Ctx } from "./context";
 import { F2 } from "./core";
 import { TAU, canvasTexture, makeRng } from "./lib";
 
+import moonUrl from "../assets/sky/moon.jpg";
+import mercuryUrl from "../assets/sky/mercury.jpg";
+import venusUrl from "../assets/sky/venus.jpg";
+import marsUrl from "../assets/sky/mars.jpg";
+import jupiterUrl from "../assets/sky/jupiter.jpg";
+import saturnUrl from "../assets/sky/saturn.jpg";
+import saturnRingUrl from "../assets/sky/saturn-ring.png";
+import uranusUrl from "../assets/sky/uranus.jpg";
+import neptuneUrl from "../assets/sky/neptune.jpg";
+
 /**
- * Night sky: a moon and planets placed from approximate Keplerian ephemerides for
- * the current date (slowly drifting as the scene runs), layered aurora ribbons,
- * shooting stars, satellites and fireflies. Everything shows only at night.
+ * Night sky: a very large moon and the seven planets wearing real photographic
+ * texture maps, laid out on a wide, evenly spaced arc so that none overlap and all
+ * of them sit well above the horizon. Behind them: stars, a sky-filling aurora,
+ * shooting stars, satellites and garden fireflies. Everything shows only at night.
+ *
+ * Each body is `group (sky position) > pivot (user trackball) > tilt (axis) > mesh`,
+ * so the telescope can spin a planet freely without disturbing its axial tilt.
  */
 const SKY_R = 292;
 const DEG = Math.PI / 180;
-const OBS_LAT = 21.1458 * DEG;
-const OBS_LON = 73.8567 * DEG;
-const BASE_JD = Date.now() / 86400000 + 2440587.5;
-const ORBITAL_DAYS_PER_SECOND = 0.003;
 
-const mod360 = (n: number) => ((n % 360) + 360) % 360;
-const sinDeg = (d: number) => Math.sin(d * DEG);
-const cosDeg = (d: number) => Math.cos(d * DEG);
-
-function gmstDeg(jd: number) {
-  return mod360(280.46061837 + 360.98564736629 * (jd - 2451545));
+export interface NightSky {
+  /** Trackball-rotate a body about the viewer's up / right axes (radians). */
+  rotateBody(name: string, yaw: number, pitch: number, camera: THREE.Camera): void;
+  resetBody(name: string): void;
+  /** Radius to frame in the eyepiece (includes Saturn's rings). */
+  viewRadius(name: string): number;
 }
 
-/** JPL approximate Keplerian elements (a, e, I, L, longitude of perihelion, node) + rates/century. */
-type PlanetKind = "mercury" | "venus" | "mars" | "jupiter" | "saturn" | "uranus" | "neptune";
-const ELEMENTS: Record<PlanetKind | "earth", [number, number][]> = {
-  mercury: [[0.38709927, 0.00000037], [0.20563593, 0.00001906], [7.00497902, -0.00594749], [252.2503235, 149472.67411175], [77.45779628, 0.16047689], [48.33076593, -0.12534081]],
-  venus: [[0.72333566, 0.0000039], [0.00677672, -0.00004107], [3.39467605, -0.0007889], [181.9790995, 58517.81538729], [131.60246718, 0.00268329], [76.67984255, -0.27769418]],
-  earth: [[1.00000261, 0.00000562], [0.01671123, -0.00004392], [-0.00001531, -0.01294668], [100.46457166, 35999.37244981], [102.93768193, 0.32327364], [0, 0]],
-  mars: [[1.52371034, 0.00001847], [0.0933941, 0.00007882], [1.84969142, -0.00813131], [-4.55343205, 19140.30268499], [-23.94362959, 0.44441088], [49.55953891, -0.29257343]],
-  jupiter: [[5.202887, -0.00011607], [0.04838624, -0.00013253], [1.30439695, -0.00183714], [34.39644051, 3034.74612775], [14.72847983, 0.21252668], [100.47390909, 0.20469106]],
-  saturn: [[9.53667594, -0.0012506], [0.05386179, -0.00050991], [2.48599187, 0.00193609], [49.95424423, 1222.49362201], [92.59887831, -0.41897216], [113.66242448, -0.28867794]],
-  uranus: [[19.18916464, -0.00196176], [0.04725744, -0.00004397], [0.77263783, -0.00242939], [313.23810451, 428.48202785], [170.9542763, 0.40805281], [74.01692503, 0.04240589]],
-  neptune: [[30.06992276, 0.00026291], [0.00859048, 0.00005105], [1.77004347, 0.00035372], [304.88068504, 218.8984036], [44.96476227, -0.32241464], [131.78422574, -0.00508664]],
-};
-
-function orbitalPosition(kind: PlanetKind | "earth", jd: number) {
-  const T = (jd - 2451545) / 36525;
-  const [a, e, inc, meanLong, periLong, node] = ELEMENTS[kind].map(([v, rate]) => v + rate * T);
-  const incR = inc * DEG;
-  const nodeR = node * DEG;
-  const argPeri = (periLong - node) * DEG;
-  const M = (mod360(meanLong - periLong) * DEG + Math.PI * 3) % TAU - Math.PI;
-  let E = M + e * Math.sin(M);
-  for (let i = 0; i < 6; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
-  const xp = a * (Math.cos(E) - e);
-  const yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
-  const cO = Math.cos(nodeR), sO = Math.sin(nodeR);
-  const cw = Math.cos(argPeri), sw = Math.sin(argPeri);
-  const cI = Math.cos(incR), sI = Math.sin(incR);
-  return new THREE.Vector3(
-    (cO * cw - sO * sw * cI) * xp + (-cO * sw - sO * cw * cI) * yp,
-    (sO * cw + cO * sw * cI) * xp + (-sO * sw + cO * cw * cI) * yp,
-    (sw * sI) * xp + (cw * sI) * yp,
-  );
+interface BodyDef {
+  name: string;
+  url: string;
+  /** Sky-dome units. Order follows the real size ranking; the moon is deliberately huge. */
+  radius: number;
+  dist: number;
+  az: number;
+  el: number;
+  /** Axis lean toward the viewer and roll about the line of sight (radians). */
+  lean: number;
+  roll: number;
+  spin: number;
+  ambient: number;
+  gain: number;
+  rim: number;
+  rimPower: number;
+  glow: number;
+  glowScale: number;
+  glowOpacity: number;
+  ring?: boolean;
 }
 
-function eclipticToHorizon(ecliptic: THREE.Vector3, observerJD: number) {
-  const eps = 23.43928 * DEG;
-  const eq = new THREE.Vector3(
-    ecliptic.x,
-    ecliptic.y * Math.cos(eps) - ecliptic.z * Math.sin(eps),
-    ecliptic.y * Math.sin(eps) + ecliptic.z * Math.cos(eps),
-  ).normalize();
-  const ra = Math.atan2(eq.y, eq.x);
-  const dec = Math.asin(THREE.MathUtils.clamp(eq.z, -1, 1));
-  const lst = (gmstDeg(observerJD) + OBS_LON / DEG) * DEG;
-  const H = lst - ra;
-  const east = -Math.cos(dec) * Math.sin(H);
-  const north = Math.sin(dec) * Math.cos(OBS_LAT) - Math.cos(dec) * Math.sin(OBS_LAT) * Math.cos(H);
-  const up = Math.sin(dec) * Math.sin(OBS_LAT) + Math.cos(dec) * Math.cos(OBS_LAT) * Math.cos(H);
-  return new THREE.Vector3(east, up, -north).normalize();
-}
-
-function planetDirection(kind: PlanetKind, observerJD: number, orbitalJD: number) {
-  const geo = orbitalPosition(kind, orbitalJD).sub(orbitalPosition("earth", orbitalJD));
-  return eclipticToHorizon(geo, observerJD);
-}
-
-function moonDirection(observerJD: number, orbitalJD: number) {
-  const T = (orbitalJD - 2451545) / 36525;
-  const Lp = mod360(218.3164477 + 481267.88123421 * T);
-  const D = 297.8501921 + 445267.1114034 * T;
-  const M = 357.5291092 + 35900.0502943 * T;
-  const Mp = 134.96341136 + 477198.8675055 * T;
-  const F = 93.27209548 + 483202.0175233 * T;
-  const lon = Lp + 6.289 * sinDeg(Mp) + 1.274 * sinDeg(2 * D - Mp) + 0.658 * sinDeg(2 * D) + 0.214 * sinDeg(2 * Mp) - 0.186 * sinDeg(M) - 0.114 * sinDeg(2 * F);
-  const lat = 5.128 * sinDeg(F) + 0.281 * sinDeg(Mp + F) + 0.278 * sinDeg(Mp - F) + 0.173 * sinDeg(2 * D - F);
-  const ecliptic = new THREE.Vector3(cosDeg(lat) * cosDeg(lon), cosDeg(lat) * sinDeg(lon), sinDeg(lat));
-  return eclipticToHorizon(ecliptic, observerJD);
-}
+// West → east. Neighbours are at least ~20° apart and every body is 30°+ above the horizon.
+// The moon sits along the night key-light direction so moon shadows agree with it.
+const BODIES: BodyDef[] = [
+  { name: "planet-mercury", url: mercuryUrl, radius: 2.0, dist: 282, az: -96, el: 31, lean: 0.03, roll: 0.05, spin: 0.012, ambient: 0.05, gain: 2.3, rim: 0x000000, rimPower: 3, glow: 0xd9cfc0, glowScale: 10, glowOpacity: 0.85},
+  { name: "planet-venus", url: venusUrl, radius: 3.2, dist: 282, az: -72, el: 40, lean: 0.05, roll: -0.08, spin: -0.008, ambient: 0.08, gain: 1.35, rim: 0xfff0c4, rimPower: 2.4, glow: 0xfff2cf, glowScale: 8, glowOpacity: 0.8},
+  { name: "planet-mars", url: marsUrl, radius: 2.5, dist: 282, az: -48, el: 48, lean: 0.2, roll: 0.36, spin: 0.02, ambient: 0.06, gain: 1.6, rim: 0xff9a66, rimPower: 3.2, glow: 0xff9466, glowScale: 9, glowOpacity: 0.8},
+  { name: "planet-jupiter", url: jupiterUrl, radius: 8.0, dist: 282, az: -22, el: 54, lean: 0.06, roll: 0.1, spin: 0.03, ambient: 0.07, gain: 1.22, rim: 0xffe2c0, rimPower: 3.4, glow: 0xffe6c8, glowScale: 4.6, glowOpacity: 0.5},
+  { name: "planet-saturn", url: saturnUrl, radius: 6.6, dist: 282, az: 7, el: 50, lean: 0.4, roll: 0.3, spin: 0.028, ambient: 0.07, gain: 1.22, rim: 0xfff0c8, rimPower: 3.4, glow: 0xfdeec6, glowScale: 6.4, glowOpacity: 0.42, ring: true },
+  { name: "moon", url: moonUrl, radius: 38, dist: 280, az: 49, el: 50, lean: 0.02, roll: 0.14, spin: 0, ambient: 0.045, gain: 1.42, rim: 0x000000, rimPower: 3, glow: 0xdfe8ff, glowScale: 5.0, glowOpacity: 0.3 },
+  { name: "planet-uranus", url: uranusUrl, radius: 4.7, dist: 282, az: 88, el: 44, lean: 0.3, roll: 1.4, spin: -0.022, ambient: 0.08, gain: 1.2, rim: 0xc8fbff, rimPower: 2.6, glow: 0xbdf3f5, glowScale: 5.6, glowOpacity: 0.55},
+  { name: "planet-neptune", url: neptuneUrl, radius: 4.4, dist: 282, az: 112, el: 32, lean: 0.25, roll: 0.42, spin: 0.024, ambient: 0.08, gain: 1.45, rim: 0x8fb8ff, rimPower: 2.6, glow: 0x86a8ff, glowScale: 5.8, glowOpacity: 0.6},
+];
 
 function skyPoint(azDeg: number, elDeg: number, radius: number) {
   const az = azDeg * DEG;
@@ -127,104 +103,50 @@ function streakTex() {
   });
 }
 
-function moonTex() {
-  return canvasTexture(512, 512, (g, w) => {
-    const base = g.createRadialGradient(w * 0.42, w * 0.4, w * 0.05, w / 2, w / 2, w / 2);
-    base.addColorStop(0, "#f7f4ee");
-    base.addColorStop(0.6, "#d6d0c6");
-    base.addColorStop(1, "#a9a398");
-    g.fillStyle = base;
-    g.fillRect(0, 0, w, w);
-    const rnd = makeRng(77);
-    for (let i = 0; i < 9; i++) {
-      const x = w * (0.2 + rnd() * 0.6), y = w * (0.2 + rnd() * 0.6);
-      const r = w * (0.06 + rnd() * 0.1);
-      const mg = g.createRadialGradient(x, y, 2, x, y, r);
-      mg.addColorStop(0, "rgba(96,92,88,0.38)");
-      mg.addColorStop(1, "rgba(96,92,88,0)");
-      g.fillStyle = mg;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (let i = 0; i < 70; i++) {
-      const x = rnd() * w, y = rnd() * w, r = 2 + rnd() * 9;
-      g.strokeStyle = "rgba(90,86,80,0.35)";
-      g.lineWidth = 1.2;
-      g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
-      g.fillStyle = "rgba(255,255,250,0.25)";
-      g.beginPath(); g.arc(x + r * 0.25, y + r * 0.25, r * 0.6, 0, TAU); g.fill();
-    }
-  });
+const mapLoader = new THREE.TextureLoader();
+function loadMap(url: string) {
+  const tex = mapLoader.load(url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
 }
 
-function planetTexture(kind: PlanetKind) {
-  return canvasTexture(512, 256, (g, w, h) => {
-    const rnd = makeRng(kind.length * 131 + kind.charCodeAt(0) * 17);
-    const palettes: Record<PlanetKind, string[]> = {
-      mercury: ["#8a7f72", "#a79a8a", "#776c60", "#b3a794", "#8d8172"],
-      venus: ["#e8d7ae", "#ddc492", "#f0e2bd", "#d9bd8a", "#ead9b0"],
-      mars: ["#b5532d", "#c96a3d", "#9e4a2b", "#cf7a45", "#a34b2c", "#bd6236"],
-      jupiter: ["#c8a586", "#e8d3ae", "#a97a58", "#ecd9b8", "#b98a63", "#d9c29a", "#8f6b4e", "#e2cda7"],
-      saturn: ["#d8c49a", "#e9dcbc", "#c9b183", "#efe4c8", "#bfa87f", "#e3d3ac"],
-      uranus: ["#9fd3d6", "#b7e2e2", "#8ec9cf", "#c4e8e6"],
-      neptune: ["#4169c9", "#5b83dd", "#3459b8", "#6f9be8", "#3d63c4"],
-    };
-    const bands = palettes[kind];
-    bands.forEach((color, i) => {
-      g.fillStyle = color;
-      g.fillRect(0, (i * h) / bands.length, w, h / bands.length + 1);
-    });
-    for (let i = 0; i < 260; i++) {
-      const y = rnd() * h;
-      const x = rnd() * w;
-      const len = 24 + rnd() * 120;
-      g.strokeStyle = `rgba(255,255,255,${0.025 + rnd() * 0.07})`;
-      g.lineWidth = 1 + rnd() * 4;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.bezierCurveTo(x + len * 0.35, y + (rnd() - 0.5) * 10, x + len * 0.7, y + (rnd() - 0.5) * 10, x + len, y);
-      g.stroke();
-    }
-    if (kind === "jupiter") {
-      g.fillStyle = "#c2543a";
-      g.beginPath(); g.ellipse(w * 0.66, h * 0.61, 58, 23, 0, 0, TAU); g.fill();
-      g.fillStyle = "rgba(232,150,110,0.55)";
-      g.beginPath(); g.ellipse(w * 0.66, h * 0.61, 34, 13, 0, 0, TAU); g.fill();
-    }
-    if (kind === "mars") {
-      for (let i = 0; i < 34; i++) {
-        g.fillStyle = `rgba(74,36,24,${0.12 + rnd() * 0.2})`;
-        g.beginPath(); g.ellipse(rnd() * w, h * (0.25 + rnd() * 0.55), 18 + rnd() * 70, 8 + rnd() * 24, rnd() * 0.5, 0, TAU); g.fill();
-      }
-      const cap = g.createLinearGradient(0, 0, 0, 22);
-      cap.addColorStop(0, "rgba(255,255,255,0.95)"); cap.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = cap; g.fillRect(0, 0, w, 22);
-      const cap2 = g.createLinearGradient(0, h, 0, h - 18);
-      cap2.addColorStop(0, "rgba(255,255,255,0.85)"); cap2.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = cap2; g.fillRect(0, h - 18, w, 18);
-    }
-    if (kind === "venus") {
-      for (let i = 0; i < 18; i++) {
-        g.strokeStyle = `rgba(255,248,220,${0.05 + rnd() * 0.08})`;
-        g.lineWidth = 4 + rnd() * 10;
-        g.beginPath();
-        const y = rnd() * h;
-        g.moveTo(-20, y);
-        g.bezierCurveTo(w * 0.35, y - 28 + rnd() * 56, w * 0.7, y + 28 - rnd() * 56, w + 20, y);
-        g.stroke();
-      }
-    }
-    if (kind === "neptune") {
-      g.fillStyle = "rgba(18,32,84,0.42)";
-      g.beginPath(); g.ellipse(w * 0.58, h * 0.42, 42, 17, 0, 0, TAU); g.fill();
-      g.fillStyle = "rgba(255,255,255,0.5)";
-      for (let i = 0; i < 8; i++) { g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 18 + rnd() * 34, 3 + rnd() * 5, 0, 0, TAU); g.fill(); }
-    }
-    if (kind === "mercury") {
-      for (let i = 0; i < 90; i++) {
-        g.fillStyle = `rgba(52,46,40,${0.1 + rnd() * 0.18})`;
-        g.beginPath(); g.arc(rnd() * w, rnd() * h, 2 + rnd() * 10, 0, TAU); g.fill();
-      }
-    }
+/** Lit globe: real albedo map, soft terminator, limb darkening and a thin atmosphere rim. */
+function bodyMaterial(def: BodyDef, sunDir: THREE.Vector3) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: loadMap(def.url) },
+      sunDir: { value: sunDir },
+      ambient: { value: def.ambient },
+      gain: { value: def.gain },
+      rim: { value: new THREE.Color(def.rim) },
+      rimPower: { value: def.rimPower },
+    },
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      void main() {
+        vUv = uv;
+        vN = normalize(mat3(modelMatrix) * normal);
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 sunDir; uniform float ambient; uniform float gain; uniform vec3 rim; uniform float rimPower;
+      varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      void main() {
+        vec3 n = normalize(vN);
+        vec3 v = normalize(cameraPosition - vW);
+        float ndl = dot(n, sunDir);
+        float lit = ambient + (1.0 - ambient) * smoothstep(-0.1, 0.5, ndl);
+        float facing = max(dot(n, v), 0.0);
+        float limb = mix(0.5, 1.0, pow(facing, 0.4));
+        vec3 c = texture2D(map, vUv).rgb * lit * limb * gain;
+        c += rim * pow(1.0 - facing, rimPower) * lit * 0.4;
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    fog: false,
+    toneMapped: false,
   });
 }
 
@@ -253,7 +175,7 @@ function fireflyTex() {
   });
 }
 
-export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3) {
+export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
   const root = new THREE.Group();
   root.name = "night sky";
   root.visible = false;
@@ -262,81 +184,91 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3) {
   void moonDir;
   const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false };
 
-  // Moon: deliberately large, with one faint halo only (no hard round patch).
-  const moon = new THREE.Mesh(new THREE.SphereGeometry(17, 48, 32), new THREE.MeshBasicMaterial({ map: moonTex(), toneMapped: false, fog: false }));
-  moon.name = "moon";
-  root.add(moon);
-  const haloTex = radialTex(128, [[0, "rgba(232,238,255,0.55)"], [0.3, "rgba(200,216,255,0.16)"], [1, "rgba(200,216,255,0)"]]);
-  const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: haloTex, opacity: 0.32 }));
-  moonHalo.scale.set(105, 105, 1);
-  root.add(moonHalo);
+  const haloTex = radialTex(128, [[0, "rgba(255,255,255,0.9)"], [0.24, "rgba(255,255,255,0.42)"], [0.5, "rgba(255,255,255,0.11)"], [1, "rgba(255,255,255,0)"]]);
+  const UP = new THREE.Vector3(0, 1, 0);
+  const bodies = new Map<string, { def: BodyDef; pivot: THREE.Group; mesh: THREE.Mesh; viewRadius: number }>();
+  for (const def of BODIES) {
+    const dir = skyPoint(def.az, def.el, 1);
+    const toViewer = dir.clone().negate();
+    const upPerp = UP.clone().addScaledVector(toViewer, -toViewer.y).normalize();
+    const side = new THREE.Vector3().crossVectors(upPerp, toViewer).normalize();
+    // Mostly sunlit (a gibbous phase), so every disc reads clearly without a telescope.
+    const sunDir = toViewer.clone().multiplyScalar(0.78).addScaledVector(side, 0.6).addScaledVector(upPerp, 0.18).normalize();
 
-  const ringTex = canvasTexture(256, 256, (g) => {
-    const c = 128;
-    for (let r = 120; r > 60; r -= 4) {
-      g.strokeStyle = `rgba(216,196,158,${0.12 + ((r * 7) % 10) / 18})`;
-      g.lineWidth = 4;
-      g.beginPath(); g.arc(c, c, r, 0, TAU); g.stroke();
-    }
-  });
-  const planets: { kind: PlanetKind; group: THREE.Group; mesh: THREE.Mesh; radius: number; dist: number; speed: number }[] = [];
-  const planetDefs: { kind: PlanetKind; radius: number; dist: number; ring?: boolean; speed: number }[] = [
-    { kind: "mercury", radius: 6, dist: 290, speed: 0.01 },
-    { kind: "venus", radius: 10, dist: 291, speed: -0.003 },
-    { kind: "mars", radius: 8, dist: 289, speed: 0.01 },
-    { kind: "jupiter", radius: 18, dist: 292, speed: 0.006 },
-    { kind: "saturn", radius: 12, dist: 293, ring: true, speed: 0.004 },
-    { kind: "uranus", radius: 9, dist: 296, speed: 0.004 },
-    { kind: "neptune", radius: 9, dist: 297, speed: 0.005 },
-  ];
-  for (const def of planetDefs) {
     const group = new THREE.Group();
-    group.name = `planet-${def.kind}`;
-    group.lookAt(0, 0, 0);
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(def.radius, 48, 32),
-      new THREE.MeshBasicMaterial({ map: planetTexture(def.kind), toneMapped: false, fog: false }),
-    );
-    group.add(mesh);
+    group.name = def.name;
+    group.position.copy(dir).multiplyScalar(def.dist);
+    const pivot = new THREE.Group();
+    group.add(pivot);
+    const tilt = new THREE.Group();
+    const axis = upPerp.clone().multiplyScalar(Math.cos(def.lean)).addScaledVector(toViewer, Math.sin(def.lean)).applyAxisAngle(toViewer, def.roll).normalize();
+    tilt.quaternion.setFromUnitVectors(UP, axis);
+    pivot.add(tilt);
+
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(def.radius, 96, 64), bodyMaterial(def, sunDir));
+    mesh.name = `${def.name}-globe`;
+    // Sphere UVs put the centre of the map on +X: turn that meridian to face the house.
+    const local = toViewer.clone().applyQuaternion(tilt.quaternion.clone().invert());
+    mesh.rotation.y = Math.atan2(-local.z, local.x);
+    tilt.add(mesh);
+
+    let viewRadius = def.radius;
     if (def.ring) {
+      const inner = def.radius * 1.2;
+      const outer = def.radius * 2.3;
+      const ringGeo = new THREE.RingGeometry(inner, outer, 160, 1);
+      const pos = ringGeo.attributes.position;
+      const uv = ringGeo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const r = Math.hypot(pos.getX(i), pos.getY(i));
+        uv.setXY(i, (r - inner) / (outer - inner), 0.5);
+      }
+      const ringMap = loadMap(saturnRingUrl);
+      ringMap.wrapS = THREE.ClampToEdgeWrapping;
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(def.radius * 1.35, def.radius * 2.3, 96),
-        new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false }),
+        ringGeo,
+        new THREE.MeshBasicMaterial({ map: ringMap, color: 0xf2e6cf, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false }),
       );
-      ring.rotation.x = -Math.PI / 2 + 0.42;
-      group.add(ring);
+      ring.name = "saturn rings";
+      ring.rotation.x = -Math.PI / 2;
+      tilt.add(ring);
+      viewRadius = outer;
     }
     root.add(group);
-    planets.push({ kind: def.kind, group, mesh, radius: def.radius, dist: def.dist, speed: def.speed });
-  }
-  const placeCelestial = (clock: number) => {
-    const observerJD = BASE_JD + clock / 86400;
-    const orbitalJD = BASE_JD + clock * ORBITAL_DAYS_PER_SECOND;
-    moon.position.copy(moonDirection(observerJD, orbitalJD)).multiplyScalar(SKY_R - 4);
-    moonHalo.position.copy(moon.position).multiplyScalar(0.99);
-    for (const p of planets) {
-      p.group.position.copy(planetDirection(p.kind, observerJD, orbitalJD)).multiplyScalar(p.dist);
-    }
-  };
-  placeCelestial(0);
 
-  // Tangled aurora ribbons: each sheet follows a wavy azimuth/elevation/radius path,
-  // so the six curtains cross and weave instead of reading as flat round patches.
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: haloTex, color: def.glow, opacity: def.glowOpacity }));
+    halo.name = `${def.name}-halo`;
+    halo.position.copy(group.position);
+    halo.scale.set(def.radius * def.glowScale, def.radius * def.glowScale, 1);
+    root.add(halo);
+    bodies.set(def.name, { def, pivot, mesh, viewRadius });
+  }
+
+  // Aurora: thirteen tall, tangled curtains that wrap the whole sky. Each sheet follows a wavy
+  // azimuth/elevation path, burns brightest along its lower border and fades upward from green
+  // into violet and rose. They sit beyond the planets, so the moon and planets always read in front.
   const aurora = new THREE.Group();
   aurora.name = "moving aurora";
   const curtains: THREE.ShaderMaterial[] = [];
   const auroraLayers = [
-    { center: -18, span: 165, baseEl: 20, amp1: 7, freq1: 5.2, amp2: 3.4, freq2: 11.0, width: 8.5, radius: SKY_R - 12, tint: 0x49efba, strength: 0.34, speed: 0.34, phase: 0 },
-    { center: 16, span: 135, baseEl: 29, amp1: 6, freq1: 6.4, amp2: 2.8, freq2: 13.0, width: 6.5, radius: SKY_R - 8, tint: 0x65b8ff, strength: 0.26, speed: 0.47, phase: 2.2 },
-    { center: -32, span: 115, baseEl: 37, amp1: 8, freq1: 4.6, amp2: 3.8, freq2: 9.5, width: 5.5, radius: SKY_R - 5, tint: 0x9a7bff, strength: 0.22, speed: 0.28, phase: 4.1 },
-    { center: 34, span: 105, baseEl: 43, amp1: 5, freq1: 7.1, amp2: 2.4, freq2: 15.0, width: 4.5, radius: SKY_R - 2, tint: 0xff8ac2, strength: 0.17, speed: 0.55, phase: 1.3 },
-    { center: 1, span: 190, baseEl: 15, amp1: 9, freq1: 3.8, amp2: 4.5, freq2: 8.2, width: 10.5, radius: SKY_R - 16, tint: 0x2fe6c8, strength: 0.19, speed: 0.22, phase: 5.2 },
-    { center: -3, span: 150, baseEl: 52, amp1: 4.5, freq1: 8.0, amp2: 2.0, freq2: 17.0, width: 4.0, radius: SKY_R + 1, tint: 0x8a6cff, strength: 0.15, speed: 0.62, phase: 3.3 },
+    { center: -10, span: 250, baseEl: 17, amp1: 7, freq1: 5.2, amp2: 3.4, freq2: 11.0, width: 13, tint: 0x3dffa6, top: 0x8a5cff, strength: 0.62, speed: 0.34, phase: 0 },
+    { center: 24, span: 210, baseEl: 26, amp1: 6, freq1: 6.4, amp2: 2.8, freq2: 13.0, width: 12, tint: 0x54f0c0, top: 0x5f8dff, strength: 0.5, speed: 0.47, phase: 2.2 },
+    { center: -40, span: 190, baseEl: 34, amp1: 8, freq1: 4.6, amp2: 3.8, freq2: 9.5, width: 11, tint: 0x62ffb0, top: 0xb36bff, strength: 0.46, speed: 0.28, phase: 4.1 },
+    { center: 44, span: 170, baseEl: 41, amp1: 5, freq1: 7.1, amp2: 2.4, freq2: 15.0, width: 10, tint: 0x59e6ff, top: 0xff7ac8, strength: 0.4, speed: 0.55, phase: 1.3 },
+    { center: 0, span: 300, baseEl: 12, amp1: 9, freq1: 3.8, amp2: 4.5, freq2: 8.2, width: 15, tint: 0x2fe6a8, top: 0x4f7dff, strength: 0.46, speed: 0.22, phase: 5.2 },
+    { center: -6, span: 220, baseEl: 50, amp1: 4.5, freq1: 8.0, amp2: 2.0, freq2: 17.0, width: 9, tint: 0x7cf7c0, top: 0xa070ff, strength: 0.36, speed: 0.62, phase: 3.3 },
+    { center: 72, span: 160, baseEl: 30, amp1: 7, freq1: 5.6, amp2: 3.0, freq2: 12.0, width: 13, tint: 0x45ffb4, top: 0xd46bff, strength: 0.44, speed: 0.31, phase: 0.8 },
+    { center: -80, span: 160, baseEl: 28, amp1: 7.5, freq1: 4.9, amp2: 3.2, freq2: 10.5, width: 13, tint: 0x4dffc6, top: 0x7a6bff, strength: 0.44, speed: 0.38, phase: 2.9 },
+    { center: 180, span: 210, baseEl: 22, amp1: 8, freq1: 4.2, amp2: 3.6, freq2: 9.0, width: 13, tint: 0x38f0a0, top: 0x6f7dff, strength: 0.4, speed: 0.26, phase: 1.9 },
+    { center: 148, span: 170, baseEl: 37, amp1: 6, freq1: 6.0, amp2: 2.6, freq2: 14.0, width: 10, tint: 0x66f2d8, top: 0xff80b8, strength: 0.32, speed: 0.44, phase: 4.6 },
+    { center: -150, span: 170, baseEl: 34, amp1: 6.5, freq1: 5.4, amp2: 2.8, freq2: 12.5, width: 11, tint: 0x58ffb8, top: 0x9a70ff, strength: 0.34, speed: 0.5, phase: 0.4 },
+    { center: 10, span: 340, baseEl: 62, amp1: 4, freq1: 7.4, amp2: 1.8, freq2: 16.0, width: 8, tint: 0x8af5d0, top: 0xb080ff, strength: 0.26, speed: 0.58, phase: 3.9 },
+    { center: -20, span: 150, baseEl: 22, amp1: 6, freq1: 4.4, amp2: 3.0, freq2: 9.8, width: 17, tint: 0x50ff9c, top: 0xff5a86, strength: 0.34, speed: 0.2, phase: 5.8 },
   ];
   for (let layer = 0; layer < auroraLayers.length; layer++) {
     const config = auroraLayers[layer];
-    const columns = 128;
-    const rows = 12;
+    const columns = 144;
+    const rows = 16;
     const positions = new Float32Array((columns + 1) * (rows + 1) * 3);
     const uv = new Float32Array((columns + 1) * (rows + 1) * 2);
     const indices: number[] = [];
@@ -347,7 +279,7 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3) {
         config.baseEl +
         Math.sin(u * config.freq1 + config.phase) * config.amp1 +
         Math.sin(u * config.freq2 + config.phase * 1.7) * config.amp2;
-      const radius = config.radius + Math.sin(u * 5.5 + config.phase * 1.3) * 13;
+      const radius = SKY_R + 10 + (layer % 4) * 3 + Math.sin(u * 5.5 + config.phase * 1.3) * 5;
       const halfWidth = config.width * (0.74 + 0.26 * Math.sin(u * 7 + config.phase));
       for (let row = 0; row <= rows; row++) {
         const v = (row / rows) * 2 - 1;
@@ -369,24 +301,32 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3) {
     geo.computeVertexNormals();
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { time: { value: 0 }, speed: { value: config.speed }, phase: { value: config.phase }, strength: { value: config.strength }, tint: { value: new THREE.Color(config.tint) } },
+      uniforms: {
+        time: { value: 0 }, speed: { value: config.speed }, phase: { value: config.phase }, strength: { value: config.strength },
+        tint: { value: new THREE.Color(config.tint) }, topTint: { value: new THREE.Color(config.top) },
+      },
       vertexShader: `varying vec2 vUv; uniform float time; uniform float speed; uniform float phase;
         void main() { vUv = uv; vec3 p = position; float at = time * speed + phase;
           vec3 radial = normalize(p);
           p += radial * sin(uv.x * 23.0 + at * 0.31 + uv.y * 4.0) * 1.8;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: `varying vec2 vUv; uniform float time; uniform float speed; uniform float phase; uniform float strength; uniform vec3 tint;
+      fragmentShader: `varying vec2 vUv; uniform float time; uniform float speed; uniform float phase; uniform float strength; uniform vec3 tint; uniform vec3 topTint;
         void main() { float at = time * speed + phase;
-          float folds = sin(vUv.x * 89.0 + sin(vUv.x * 19.0 + at * 0.27) * 4.0 + at * 0.43);
-          folds = pow(0.5 + 0.5 * folds, 3.0);
+          float v = vUv.y;
+          float folds = sin(vUv.x * 71.0 + sin(vUv.x * 17.0 + at * 0.27) * 4.0 + at * 0.43);
+          folds = pow(0.5 + 0.5 * folds, 2.4);
+          float rays = sin(vUv.x * 250.0 + sin(vUv.x * 37.0 - at * 0.23) * 3.0 + at * 0.12) * 0.5 + 0.5;
+          rays *= rays;
           float strands = sin(vUv.x * 142.0 + at * 0.16) * 0.5 + 0.5;
-          float rays = sin(vUv.x * 210.0 + sin(vUv.x * 31.0 - at * 0.21) * 3.0) * 0.5 + 0.5;
-          float across = sin(vUv.y * 3.14159);
+          // Sharp bright lower border, long soft fade towards the top of the curtain.
+          float across = smoothstep(0.0, 0.09, v) * pow(1.0 - v, 1.45) * 1.75;
           float along = smoothstep(0.0, 0.1, vUv.x) * (1.0 - smoothstep(0.9, 1.0, vUv.x));
-          float shimmer = 0.72 + 0.28 * sin(at * 0.38 + vUv.x * 21.0);
-          float alpha = (0.12 + folds * 0.5 + strands * 0.1 + rays * 0.07) * across * along * shimmer * strength;
-          gl_FragColor = vec4(tint * (0.72 + vUv.y * 0.5), alpha);
+          float shimmer = 0.74 + 0.26 * sin(at * 0.5 + vUv.x * 19.0);
+          float surge = 0.8 + 0.2 * sin(at * 0.17 + phase * 2.0);
+          float alpha = (0.15 + folds * 0.6 + strands * 0.08 + rays * 0.2 * (0.35 + v)) * across * along * shimmer * surge * strength;
+          vec3 col = mix(tint, topTint, smoothstep(0.22, 0.92, v));
+          gl_FragColor = vec4(col * (0.8 + 0.55 * (1.0 - v)), alpha);
         }`,
     });
     curtains.push(mat);
@@ -477,9 +417,8 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3) {
       root.visible = ctx.isNight?.() ?? false;
       if (!root.visible) return;
       clock += dt;
-      placeCelestial(clock);
       curtains.forEach((mat, i) => { mat.uniforms.time.value = clock + i * 3.4; });
-      planets.forEach((p, i) => { p.mesh.rotation.y += dt * p.speed * (1 + i * 0.13); });
+      bodies.forEach((b) => { b.mesh.rotation.y += dt * b.def.spin; });
       nextMeteor -= dt;
       if (nextMeteor <= 0) {
         const shower = rnd() < 0.28 ? 3 : rnd() < 0.68 ? 2 : 1;
@@ -520,4 +459,24 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3) {
       coords.needsUpdate = colors.needsUpdate = true;
     },
   });
+  const axisUp = new THREE.Vector3();
+  const axisRight = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  return {
+    rotateBody(name, yaw, pitch, camera) {
+      const body = bodies.get(name);
+      if (!body) return;
+      axisUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      axisRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      body.pivot.quaternion.premultiply(turn.setFromAxisAngle(axisUp, yaw));
+      body.pivot.quaternion.premultiply(turn.setFromAxisAngle(axisRight, pitch));
+      body.pivot.quaternion.normalize();
+    },
+    resetBody(name) {
+      bodies.get(name)?.pivot.quaternion.identity();
+    },
+    viewRadius(name) {
+      return bodies.get(name)?.viewRadius ?? 8;
+    },
+  };
 }

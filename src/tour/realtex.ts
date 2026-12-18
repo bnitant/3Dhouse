@@ -19,6 +19,28 @@ import concreteFloorRUrl from "../assets/tex/concrete-floor-r.jpg";
 import marbleUrl from "../assets/tex/marble.jpg";
 import marbleNUrl from "../assets/tex/marble-n.jpg";
 import marbleRUrl from "../assets/tex/marble-r.jpg";
+import parquetUrl from "../assets/tex/parquet.jpg";
+import parquetNUrl from "../assets/tex/parquet-n.jpg";
+import parquetRUrl from "../assets/tex/parquet-r.jpg";
+import marbleTilesUrl from "../assets/tex/marbleTiles.jpg";
+import marbleTilesNUrl from "../assets/tex/marbleTiles-n.jpg";
+import marbleTilesRUrl from "../assets/tex/marbleTiles-r.jpg";
+import plasterUrl from "../assets/tex/plaster.jpg";
+import plasterNUrl from "../assets/tex/plaster-n.jpg";
+import leatherUrl from "../assets/tex/leather.jpg";
+import leatherNUrl from "../assets/tex/leather-n.jpg";
+import paversUrl from "../assets/tex/pavers.jpg";
+import paversNUrl from "../assets/tex/pavers-n.jpg";
+import paversRUrl from "../assets/tex/pavers-r.jpg";
+import graniteUrl from "../assets/tex/granite.jpg";
+import graniteNUrl from "../assets/tex/granite-n.jpg";
+import soilUrl from "../assets/tex/soil.jpg";
+import soilNUrl from "../assets/tex/soil-n.jpg";
+import stoneTilesUrl from "../assets/tex/stoneTiles.jpg";
+import stoneTilesNUrl from "../assets/tex/stoneTiles-n.jpg";
+import stoneTilesRUrl from "../assets/tex/stoneTiles-r.jpg";
+import roofTilesUrl from "../assets/tex/roofTiles.jpg";
+import roofTilesNUrl from "../assets/tex/roofTiles-n.jpg";
 
 /**
  * Real photographic texture maps used to dress the procedural architecture.
@@ -46,7 +68,29 @@ type TextureName =
   | "concreteFloorR"
   | "marble"
   | "marbleN"
-  | "marbleR";
+  | "marbleR"
+  | "parquet"
+  | "parquetN"
+  | "parquetR"
+  | "marbleTiles"
+  | "marbleTilesN"
+  | "marbleTilesR"
+  | "plaster"
+  | "plasterN"
+  | "leather"
+  | "leatherN"
+  | "pavers"
+  | "paversN"
+  | "paversR"
+  | "granite"
+  | "graniteN"
+  | "soil"
+  | "soilN"
+  | "stoneTiles"
+  | "stoneTilesN"
+  | "stoneTilesR"
+  | "roofTiles"
+  | "roofTilesN";
 
 const SOURCES: Record<TextureName, string> = {
   grass: grassUrl,
@@ -68,6 +112,28 @@ const SOURCES: Record<TextureName, string> = {
   marble: marbleUrl,
   marbleN: marbleNUrl,
   marbleR: marbleRUrl,
+  parquet: parquetUrl,
+  parquetN: parquetNUrl,
+  parquetR: parquetRUrl,
+  marbleTiles: marbleTilesUrl,
+  marbleTilesN: marbleTilesNUrl,
+  marbleTilesR: marbleTilesRUrl,
+  plaster: plasterUrl,
+  plasterN: plasterNUrl,
+  leather: leatherUrl,
+  leatherN: leatherNUrl,
+  pavers: paversUrl,
+  paversN: paversNUrl,
+  paversR: paversRUrl,
+  granite: graniteUrl,
+  graniteN: graniteNUrl,
+  soil: soilUrl,
+  soilN: soilNUrl,
+  stoneTiles: stoneTilesUrl,
+  stoneTilesN: stoneTilesNUrl,
+  stoneTilesR: stoneTilesRUrl,
+  roofTiles: roofTilesUrl,
+  roofTilesN: roofTilesNUrl,
 };
 
 const loader = new THREE.TextureLoader();
@@ -108,4 +174,26 @@ export const realTex = {
   marble: (repeat: [number, number] = [3, 3]) => realTexture("marble", repeat),
   marbleNormal: (repeat: [number, number] = [3, 3]) => realTexture("marbleN", repeat),
   marbleRoughness: (repeat: [number, number] = [3, 3]) => realTexture("marbleR", repeat),
+  parquet: (repeat: [number, number] = [2.6, 2.6]) => realTexture("parquet", repeat),
+  parquetNormal: (repeat: [number, number] = [2.6, 2.6]) => realTexture("parquetN", repeat),
+  parquetRoughness: (repeat: [number, number] = [2.6, 2.6]) => realTexture("parquetR", repeat),
+  marbleTiles: (repeat: [number, number] = [2.4, 2.4]) => realTexture("marbleTiles", repeat),
+  marbleTilesNormal: (repeat: [number, number] = [2.4, 2.4]) => realTexture("marbleTilesN", repeat),
+  marbleTilesRoughness: (repeat: [number, number] = [2.4, 2.4]) => realTexture("marbleTilesR", repeat),
+  plaster: (repeat: [number, number] = [3, 3]) => realTexture("plaster", repeat),
+  plasterNormal: (repeat: [number, number] = [3, 3]) => realTexture("plasterN", repeat),
+  leather: (repeat: [number, number] = [1.5, 1.5]) => realTexture("leather", repeat),
+  leatherNormal: (repeat: [number, number] = [1.5, 1.5]) => realTexture("leatherN", repeat),
+  pavers: (repeat: [number, number] = [4, 4]) => realTexture("pavers", repeat),
+  paversNormal: (repeat: [number, number] = [4, 4]) => realTexture("paversN", repeat),
+  paversRoughness: (repeat: [number, number] = [4, 4]) => realTexture("paversR", repeat),
+  granite: (repeat: [number, number] = [2, 2]) => realTexture("granite", repeat),
+  graniteNormal: (repeat: [number, number] = [2, 2]) => realTexture("graniteN", repeat),
+  soil: (repeat: [number, number] = [8, 8]) => realTexture("soil", repeat),
+  soilNormal: (repeat: [number, number] = [8, 8]) => realTexture("soilN", repeat),
+  stoneTiles: (repeat: [number, number] = [3.2, 3.2]) => realTexture("stoneTiles", repeat),
+  stoneTilesNormal: (repeat: [number, number] = [3.2, 3.2]) => realTexture("stoneTilesN", repeat),
+  stoneTilesRoughness: (repeat: [number, number] = [3.2, 3.2]) => realTexture("stoneTilesR", repeat),
+  roofTiles: (repeat: [number, number] = [5, 3]) => realTexture("roofTiles", repeat),
+  roofTilesNormal: (repeat: [number, number] = [5, 3]) => realTexture("roofTilesN", repeat),
 };

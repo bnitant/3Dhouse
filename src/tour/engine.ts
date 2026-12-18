@@ -16,20 +16,23 @@ import { clamp, damp } from "./lib";
 import { buildWorld, type Adjust, type BuiltWorld, type DayMode } from "./world";
 import type { SoundHooks, SwingRide } from "./context";
 
-export type StepSurface = "indoor" | "outdoor" | "stairs";
+export type StepSurface = "indoor" | "outdoor" | "stairs" | "snow";
 
-export interface LoungePose { nearSeat: boolean; nearTablet: boolean; seated: boolean; nearSwing: SwingRide["id"] | null; riding: SwingRide["id"] | null; nearTelescope: boolean; telescopeOpen: boolean; telescopeIndex: number; telescopeName: string }
+export interface LoungePose { nearSeat: boolean; nearTablet: boolean; seated: boolean; nearSwing: SwingRide["id"] | null; riding: SwingRide["id"] | null; nearTelescope: boolean; telescopeOpen: boolean; telescopeIndex: number; telescopeName: string; telescopeZoom: number; snowPlay: boolean }
 
+/** West → east across the sky, so the arrows sweep the telescope along the arc. */
 export const TELESCOPE_TARGETS = [
-  { name: "Moon", object: "moon", fov: 9 },
-  { name: "Jupiter", object: "planet-jupiter", fov: 8 },
-  { name: "Saturn", object: "planet-saturn", fov: 11 },
-  { name: "Mars", object: "planet-mars", fov: 5 },
-  { name: "Venus", object: "planet-venus", fov: 6 },
-  { name: "Mercury", object: "planet-mercury", fov: 5 },
-  { name: "Neptune", object: "planet-neptune", fov: 5 },
-  { name: "Uranus", object: "planet-uranus", fov: 5 },
+  { name: "Mercury", object: "planet-mercury" },
+  { name: "Venus", object: "planet-venus" },
+  { name: "Mars", object: "planet-mars" },
+  { name: "Jupiter", object: "planet-jupiter" },
+  { name: "Saturn", object: "planet-saturn" },
+  { name: "Moon", object: "moon" },
+  { name: "Uranus", object: "planet-uranus" },
+  { name: "Neptune", object: "planet-neptune" },
 ] as const;
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 3.2;
 
 export interface EngineCallbacks {
   onReady?: () => void;
@@ -138,6 +141,9 @@ export class TourEngine {
   private telescopeIndex = 0;
   private readonly telescopeTargetPos = new THREE.Vector3();
   private readonly telescopeEye = new THREE.Vector3();
+  private telescopeZoom = 1;
+  private pinchDist = 0;
+  private readonly aim = new THREE.Vector3();
   private swingRide: SwingRide | null = null;
   private readonly swingEye = new THREE.Vector3(0, 0.94, -0.02);
   private readonly swingWorldEye = new THREE.Vector3();
@@ -167,7 +173,24 @@ export class TourEngine {
       } else if (k === "arrowleft") {
         e.preventDefault();
         this.cycleTelescope(-1);
+      } else if (k === "+" || k === "=" || k === "arrowup") {
+        e.preventDefault();
+        this.zoomTelescope(1.18);
+      } else if (k === "-" || k === "_" || k === "arrowdown") {
+        e.preventDefault();
+        this.zoomTelescope(1 / 1.18);
+      } else if (k === "a" || k === "d") {
+        this.spinTelescopeTarget(k === "a" ? -0.12 : 0.12, 0);
+      } else if (k === "w" || k === "s") {
+        this.spinTelescopeTarget(0, k === "w" ? -0.12 : 0.12);
+      } else if (k === "r" || k === "0") {
+        this.resetTelescopeView();
       }
+      return;
+    }
+    if (k === "b" || k === "n") {
+      if (e.repeat) return;
+      if (k === "b" ? this.throwSnowball() : this.buildSnowman()) e.preventDefault();
       return;
     }
     if (k === "f" || k === "t" || k === "g") {
@@ -211,11 +234,18 @@ export class TourEngine {
   private handleMouseDown = (e: MouseEvent) => {
     if (this.mode !== "fpv" || this.coarse || this.tabletOpen) return;
     if (e.button !== 0) return;
-    if (!this.locked) {
+    if (this.telescopeOpen) {
+      // At the eyepiece a drag turns the planet instead of the head.
+      this.dragging = true;
+      this.dragX = e.clientX;
+      this.dragY = e.clientY;
+    } else if (!this.locked) {
       this.dragging = true;
       this.dragX = e.clientX;
       this.dragY = e.clientY;
       this.requestLook();
+    } else {
+      this.throwSnowball();
     }
   };
   private handleMouseMoveDrag = (e: MouseEvent) => {
@@ -247,8 +277,22 @@ export class TourEngine {
       this.lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
     }
   };
+  private handleWheel = (e: WheelEvent) => {
+    if (!this.telescopeOpen) return;
+    e.preventDefault();
+    this.zoomTelescope(Math.exp(-clamp(e.deltaY, -240, 240) * 0.0018));
+  };
   private handleTouchMove = (e: TouchEvent) => {
     if (this.mode !== "fpv") return;
+    if (this.telescopeOpen && e.touches.length >= 2) {
+      // Two fingers at the eyepiece: pinch to zoom.
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (this.pinchDist > 0 && dist > 0) this.zoomTelescope(dist / this.pinchDist);
+      this.pinchDist = dist;
+      for (const t of Array.from(e.changedTouches)) this.lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      return;
+    }
     for (const t of Array.from(e.changedTouches)) {
       const prev = this.lookTouches.get(t.identifier);
       if (!prev) continue;
@@ -257,6 +301,7 @@ export class TourEngine {
     }
   };
   private handleTouchEnd = (e: TouchEvent) => {
+    this.pinchDist = 0;
     for (const t of Array.from(e.changedTouches)) this.lookTouches.delete(t.identifier);
   };
   private lookTouches = new Map<number, { x: number; y: number }>();
@@ -272,7 +317,7 @@ export class TourEngine {
     this.canvas.style.outline = "none";
     this.canvas.style.touchAction = this.coarse ? "none" : "auto";
     this.canvas.tabIndex = -1;
-    this.canvas.setAttribute("aria-label", "Interactive first-person 3D view of Aurelia house");
+    this.canvas.setAttribute("aria-label", "Interactive first-person 3D view of Diku house");
     container.appendChild(this.canvas);
 
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
@@ -310,6 +355,7 @@ export class TourEngine {
     this.canvas.addEventListener("mousedown", this.handleMouseDown);
     this.canvas.addEventListener("mousemove", this.handleMouseMoveDrag);
     window.addEventListener("mouseup", this.handleMouseUp);
+    this.canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     this.canvas.addEventListener("touchstart", this.handleTouchStart, { passive: true });
     this.canvas.addEventListener("touchmove", this.handleTouchMove, { passive: true });
     this.canvas.addEventListener("touchend", this.handleTouchEnd, { passive: true });
@@ -410,6 +456,12 @@ export class TourEngine {
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     const cdx = clamp(dx, -260, 260);
     const cdy = clamp(dy, -260, 260);
+    if (this.telescopeOpen) {
+      // Finer control the further you zoom in.
+      const k = 0.0075 / Math.max(1, this.telescopeZoom * 0.8);
+      this.spinTelescopeTarget(cdx * k, cdy * k);
+      return;
+    }
     const base = source === "touch" ? 0.0058 : source === "drag" ? 0.0052 : 0.0038;
     const sens = base * this.feel.look;
     this.player.targetYaw -= cdx * sens;
@@ -510,6 +562,8 @@ export class TourEngine {
       telescopeOpen: this.telescopeOpen,
       telescopeIndex: this.telescopeIndex,
       telescopeName: TELESCOPE_TARGETS[this.telescopeIndex].name,
+      telescopeZoom: Math.round(this.telescopeZoom * 10) / 10,
+      snowPlay: this.canPlayInSnow(),
     };
   }
 
@@ -525,7 +579,8 @@ export class TourEngine {
     const key = +pose.nearSeat + 2 * +pose.nearTablet + 4 * +pose.seated +
       8 * (pose.nearSwing === "garden" ? 1 : pose.nearSwing === "terrace" ? 2 : 0) +
       32 * (pose.riding === "garden" ? 1 : pose.riding === "terrace" ? 2 : 0) +
-      128 * +pose.nearTelescope + 256 * +pose.telescopeOpen + pose.telescopeIndex * 1024;
+      128 * +pose.nearTelescope + 256 * +pose.telescopeOpen + pose.telescopeIndex * 1024 +
+      8192 * +pose.snowPlay + 16384 * Math.round(pose.telescopeZoom * 10);
     if (key === this.poseKey) return;
     this.poseKey = key;
     this.cb.onLoungePose?.(pose);
@@ -558,6 +613,8 @@ export class TourEngine {
       });
     }
     this.telescopeOpen = true;
+    this.telescopeZoom = 1;
+    this.dragging = false;
     this.camera.near = 2;
     this.camera.updateProjectionMatrix();
     this.handleBlur();
@@ -578,7 +635,48 @@ export class TourEngine {
   cycleTelescope(dir: 1 | -1) {
     if (!this.telescopeOpen) return;
     this.telescopeIndex = (this.telescopeIndex + dir + TELESCOPE_TARGETS.length) % TELESCOPE_TARGETS.length;
+    this.telescopeZoom = 1;
     this.publishLoungePose();
+  }
+
+  /** Multiply the eyepiece magnification (>1 zooms in, <1 zooms out). */
+  zoomTelescope(factor: number) {
+    if (!this.telescopeOpen || !Number.isFinite(factor) || factor <= 0) return;
+    this.telescopeZoom = clamp(this.telescopeZoom * factor, ZOOM_MIN, ZOOM_MAX);
+    this.publishLoungePose();
+  }
+
+  /** Turn the body in the eyepiece like a globe (radians about the view's up / right axes). */
+  spinTelescopeTarget(yaw: number, pitch: number) {
+    if (!this.telescopeOpen) return;
+    this.built.sky.rotateBody(TELESCOPE_TARGETS[this.telescopeIndex].object, yaw, pitch, this.camera);
+  }
+
+  resetTelescopeView() {
+    if (!this.telescopeOpen) return;
+    this.telescopeZoom = 1;
+    this.built.sky.resetBody(TELESCOPE_TARGETS[this.telescopeIndex].object);
+    this.publishLoungePose();
+  }
+
+  private canPlayInSnow() {
+    if (this.mode !== "fpv" || this.tabletOpen || this.telescopeOpen || this.seated || this.swingRide) return false;
+    const p = this.player;
+    return this.built.snow.snowAt(p.x, p.feetY, p.z);
+  }
+
+  /** Scoop a snowball and throw it where the camera is looking. */
+  throwSnowball() {
+    if (!this.canPlayInSnow()) return false;
+    this.camera.getWorldDirection(this.aim);
+    return this.built.snow.throwSnowball(this.camera.position, this.aim);
+  }
+
+  /** Roll up a snowman a step ahead of the visitor, facing them. */
+  buildSnowman() {
+    if (!this.canPlayInSnow()) return false;
+    const p = this.player;
+    return this.built.snow.buildSnowman(p.x, p.feetY, p.z, p.yaw);
   }
 
   private updateTelescopeCamera(dt: number) {
@@ -592,8 +690,11 @@ export class TourEngine {
     rig.eyepiece.getWorldPosition(this.telescopeEye);
     this.camera.position.copy(this.telescopeEye);
     this.camera.lookAt(this.telescopeTargetPos);
-    const nextFov = damp(this.camera.fov, def.fov, 7, dt);
-    if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+    // Frame the body at half the view height at 1×, then apply the eyepiece zoom.
+    const dist = this.telescopeEye.distanceTo(this.telescopeTargetPos);
+    const base = THREE.MathUtils.radToDeg(2 * Math.atan(this.built.sky.viewRadius(def.object) / dist)) * 2;
+    const nextFov = damp(this.camera.fov, clamp(base / this.telescopeZoom, 0.2, 70), 7, dt);
+    if (Math.abs(nextFov - this.camera.fov) > this.camera.fov * 0.0004) {
       this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
     }
@@ -764,6 +865,7 @@ export class TourEngine {
 
     if (this.mode === "fpv") {
       this.updateWalker(dt);
+      this.built.snow.setOnFoot(!this.seated && !this.swingRide && !this.telescopeOpen);
       this.built.update(t, dt, this.player.x, this.player.feetY, this.player.z);
       if (this.swingRide) this.updateSwingCamera();
       if (this.telescopeOpen) this.updateTelescopeCamera(dt);
@@ -927,7 +1029,8 @@ export class TourEngine {
           p.x > hx(40) + 0.1 ||
           p.z > hz(44) + 0.1 ||
           p.z < hz(0) - 0.1;
-        this.cb.onStep?.(run, onStairs ? "stairs" : outdoor ? "outdoor" : "indoor");
+        const snowy = outdoor && this.built.snow.snowAt(p.x, p.feetY, p.z);
+        this.cb.onStep?.(run, onStairs ? "stairs" : snowy ? "snow" : outdoor ? "outdoor" : "indoor");
       }
     }
     const bobAmt = this.feel.bob ? clamp(hSpeed / (this.feel.speed * RUN_RATIO), 0, 1) * 0.016 : 0;
@@ -963,6 +1066,7 @@ export class TourEngine {
     window.removeEventListener("mouseup", this.handleMouseUp);
     this.canvas.removeEventListener("mousedown", this.handleMouseDown);
     this.canvas.removeEventListener("mousemove", this.handleMouseMoveDrag);
+    this.canvas.removeEventListener("wheel", this.handleWheel);
     this.canvas.removeEventListener("touchstart", this.handleTouchStart);
     this.canvas.removeEventListener("touchmove", this.handleTouchMove);
     this.canvas.removeEventListener("touchend", this.handleTouchEnd);

@@ -124,7 +124,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
   const [tabletOpen, setTabletOpen] = useState(false);
   const [tabletUsed, setTabletUsed] = useState(false);
   const [songIndex, setSongIndex] = useState(0);
-  const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon" });
+  const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon", telescopeZoom: 1, snowPlay: false });
   const changeTablet = useCallback((open: boolean) => {
     tabletOpenRef.current = open;
     engineRef.current?.setTabletOpen(open);
@@ -207,7 +207,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
     try {
       const a = document.createElement("a");
       a.href = eng.snapshot();
-      a.download = `aurelia-${dock.mode}-${Date.now()}.png`;
+      a.download = `diku-${dock.mode}-${Date.now()}.png`;
       a.click();
       flash("Photo saved");
     } catch {
@@ -382,6 +382,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
           swingCreak: (volume) => amb.swingCreak(volume),
           birdChirp: (volume, pitch) => amb.birdChirp(volume, pitch),
           bump: (strength) => amb.bump(strength),
+          snow: (kind, volume) => amb.snow(kind, volume),
         });
         setDock({
           mode: engine.getTimeOfDay(),
@@ -392,7 +393,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
           snow: engine.getSnow(),
         });
         // Small runtime handle for power users and automated walkability checks.
-        (window as unknown as { __AURELIA__?: TourEngine }).__AURELIA__ = engine;
+        (window as unknown as { __DIKU__?: TourEngine }).__DIKU__ = engine;
       } catch (err) {
         console.error(err);
         if (!cancelled) {
@@ -410,8 +411,8 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
       audioRef.current?.dispose();
       audioRef.current = null;
       engine?.dispose();
-      const handle = window as Window & { __AURELIA__?: TourEngine };
-      if (handle.__AURELIA__ === engine) delete handle.__AURELIA__;
+      const handle = window as Window & { __DIKU__?: TourEngine };
+      if (handle.__DIKU__ === engine) delete handle.__DIKU__;
       engineRef.current = null;
     };
     // The engine owns its own lifecycle; it is created once for this screen.
@@ -444,7 +445,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               A
             </div>
             <div>
-              <div className="hidden font-serif text-[19px] leading-none tracking-[0.24em] text-[#f8f2e8] min-[420px]:block md:text-[22px]">AURELIA</div>
+              <div className="hidden font-serif text-[19px] leading-none tracking-[0.24em] text-[#f8f2e8] min-[420px]:block md:text-[22px]">DIKU</div>
               <div className="mt-1.5 hidden text-[9px] uppercase tracking-[0.32em] text-[#ecdfca]/65 sm:block md:text-[10px]">
                 The Courtyard House
               </div>
@@ -509,7 +510,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
             <div className="absolute inset-0 bg-gradient-to-t from-[#0e0c0a]/92 via-[#0e0c0a]/30 to-transparent" />
             <div className="absolute inset-0 hidden bg-gradient-to-r from-[#0e0c0a]/65 via-transparent to-transparent md:block" />
             <div className="absolute right-6 top-28 hidden flex-col items-end gap-2 text-right text-[10px] uppercase tracking-[0.3em] text-[#f2e9db]/60 xl:flex">
-              <span>{ready ? "Live residence · 3D preview" : "Aurelia · Residence overview"}</span>
+              <span>{ready ? "Live residence · 3D preview" : "Diku · Residence overview"}</span>
               <span className="h-12 w-px bg-gradient-to-b from-[#d6bb8a]/80 to-transparent" />
               <span className="normal-case tracking-[0.12em]">Late afternoon, from the avenue</span>
             </div>
@@ -638,7 +639,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               </div>
             )}
 
-            {!tabletOpen && !pose.telescopeOpen && (pose.nearSeat || pose.seated || pose.nearTablet || pose.nearSwing || pose.riding || pose.nearTelescope) && (
+            {!tabletOpen && !pose.telescopeOpen && (pose.nearSeat || pose.seated || pose.nearTablet || pose.nearSwing || pose.riding || pose.nearTelescope || pose.snowPlay) && (
               <div className="pointer-events-none absolute inset-x-0 bottom-[max(96px,calc(env(safe-area-inset-bottom)+88px))] z-30 flex flex-wrap justify-center gap-2 px-2">
                 {(pose.nearSwing || pose.riding) && (
                   <button className={`lounge-action ${pose.riding ? "stand" : ""}`} onClick={() => engineRef.current?.toggleSit()}>
@@ -652,18 +653,38 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
                 )}
                 {pose.nearTablet && <button className="lounge-action" onClick={openTablet}>Use the tablet &middot; T</button>}
                 {pose.nearTelescope && <button className="lounge-action" onClick={() => engineRef.current?.openTelescope()}>Look through telescope &middot; G</button>}
+                {pose.snowPlay && (
+                  <>
+                    <button className="lounge-action snow" onClick={() => engineRef.current?.throwSnowball()}>Throw snowball &middot; B</button>
+                    <button className="lounge-action snow" onClick={() => engineRef.current?.buildSnowman()}>Build snowman &middot; N</button>
+                  </>
+                )}
               </div>
             )}
 
             {pose.telescopeOpen && (
-              <div className="pointer-events-auto absolute bottom-[max(96px,calc(env(safe-area-inset-bottom)+88px))] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#d8bd93]/35 bg-[#14110e]/85 px-2 py-1.5 text-[#f1e7d8] shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-md">
-                <button aria-label="Previous telescope target" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.cycleTelescope(-1)}>‹</button>
-                <div className="min-w-[118px] text-center">
-                  <div className="text-[8px] uppercase tracking-[0.24em] text-[#d8bd93]/70">Telescope</div>
-                  <div className="truncate text-[12px] font-semibold tracking-[0.04em]">{pose.telescopeName}</div>
+              <div className="pointer-events-none absolute bottom-[max(96px,calc(env(safe-area-inset-bottom)+88px))] left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2">
+                <div className="rounded-full border border-white/10 bg-[#14110e]/70 px-3 py-1 text-center text-[8.5px] uppercase tracking-[0.18em] text-[#f1e7d8]/85 backdrop-blur-md">
+                  {(engineRef.current?.getTimeOfDay() ?? dock.mode) === "night"
+                    ? coarse
+                      ? "Drag to turn the planet · pinch to zoom"
+                      : "Drag to turn the planet · scroll to zoom · R resets"
+                    : "The moon and planets come out at night — switch Scene to Night"}
                 </div>
-                <button aria-label="Next telescope target" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.cycleTelescope(1)}>›</button>
-                <button aria-label="Close telescope" className="flex h-9 w-9 items-center justify-center rounded-full text-sm transition hover:bg-white/10" onClick={() => engineRef.current?.closeTelescope()}>×</button>
+                <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#d8bd93]/35 bg-[#14110e]/85 px-2 py-1.5 text-[#f1e7d8] shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                  <button aria-label="Previous telescope target" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.cycleTelescope(-1)}>‹</button>
+                  <div className="min-w-[96px] text-center">
+                    <div className="text-[8px] uppercase tracking-[0.24em] text-[#d8bd93]/70">Telescope</div>
+                    <div className="truncate text-[12px] font-semibold tracking-[0.04em]">{pose.telescopeName}</div>
+                  </div>
+                  <button aria-label="Next telescope target" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.cycleTelescope(1)}>›</button>
+                  <span className="mx-1 h-6 w-px bg-white/15" />
+                  <button aria-label="Zoom out" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.zoomTelescope(1 / 1.35)}>−</button>
+                  <button aria-label="Reset zoom and rotation" title="Reset zoom and rotation" className="min-w-[46px] rounded-full px-1 py-1 text-center text-[11px] font-semibold tabular-nums transition hover:bg-white/10" onClick={() => engineRef.current?.resetTelescopeView()}>{pose.telescopeZoom.toFixed(1)}×</button>
+                  <button aria-label="Zoom in" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.zoomTelescope(1.35)}>+</button>
+                  <span className="mx-1 h-6 w-px bg-white/15" />
+                  <button aria-label="Close telescope" className="flex h-9 w-9 items-center justify-center rounded-full text-sm transition hover:bg-white/10" onClick={() => engineRef.current?.closeTelescope()}>×</button>
+                </div>
               </div>
             )}
 
@@ -737,7 +758,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#d6bb8a]/70 font-serif text-2xl text-[#e7d3ad]">
                 A
               </div>
-              <div className="mt-6 font-serif text-3xl tracking-[0.22em] text-[#f5efe5] md:text-4xl">AURELIA</div>
+              <div className="mt-6 font-serif text-3xl tracking-[0.22em] text-[#f5efe5] md:text-4xl">DIKU</div>
               <div className="mt-3 text-[10px] uppercase tracking-[0.34em] text-[#e9dcc6]/55">The Courtyard House</div>
               <div className="mx-auto mt-9 h-px w-44 overflow-hidden bg-white/10">
                 <div className="loading-bar h-full w-1/2 bg-[#d8bd93]" />

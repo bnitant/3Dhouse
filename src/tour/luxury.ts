@@ -540,37 +540,8 @@ function buildBedroomBalconyRoofs(ctx: Ctx) {
   const depth = edge - wallOut;
   const roofLen = bayLen + 0.56;
 
-  // Terracotta "mangalore" tile sheet for the top surface (rows of overlapping half-rounds).
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#8a4b33";
-  g.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 8; row++) {
-    const y = row * 32;
-    for (let col = 0; col < 9; col++) {
-      const x = col * 32 + (row % 2 ? 16 : 0) - 16;
-      g.fillStyle = ["#9c5a3c", "#8f4f35", "#a4654a", "#844630"][(row * 3 + col) % 4];
-      g.beginPath();
-      g.arc(x + 16, y + 20, 16, Math.PI, 0);
-      g.lineTo(x + 32, y + 32);
-      g.lineTo(x, y + 32);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = "rgba(36,20,13,0.38)";
-      g.lineWidth = 1.4;
-      g.beginPath();
-      g.arc(x + 16, y + 20, 16, Math.PI, 0);
-      g.stroke();
-    }
-  }
-  const tileTex = new THREE.CanvasTexture(c);
-  tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
-  tileTex.repeat.set(2.2, 3);
-  tileTex.colorSpace = THREE.SRGBColorSpace;
-  tileTex.anisotropy = 8;
-  const tileMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78, envMapIntensity: 0.35 });
+  // Real photographic clay roof tiles (Poly Haven clay_roof_tiles, CC0).
+  const tileMat = new THREE.MeshStandardMaterial({ map: realTex.roofTiles([2, 3]), normalMap: realTex.roofTilesNormal([2, 3]), normalScale: new THREE.Vector2(0.9, 0.9), color: 0xf0e4d4, roughness: 0.82, envMapIntensity: 0.35 });
   const soffitMat = new THREE.MeshStandardMaterial({ map: realTex.woodTeak([3, 1]), bumpMap: realTex.woodTeak([3, 1]), bumpScale: 0.012, roughness: 0.66, envMapIntensity: 0.35 });
 
   for (const s of [-1, 1] as const) {
@@ -678,7 +649,8 @@ function listeningScreen() {
 /** High-resolution terrace telescope on a tripod; the engine aims its tube in 360°. */
 function buildTerraceTelescope(ctx: Ctx) {
   const M = ctx.mats;
-  const g = group(ctx.root, TELESCOPE.x, F2, TELESCOPE.z, 0, "terrace telescope");
+  // Turned to face north, over the solar array, where the planets are.
+  const g = group(ctx.root, TELESCOPE.x, F2, TELESCOPE.z, Math.PI, "terrace telescope");
   const strut = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material) => {
     const dir = new THREE.Vector3().subVectors(b, a);
     const len = dir.length();
@@ -1215,7 +1187,7 @@ export function gatePlaqueMaterial() {
   g.stroke();
   g.font = '500 30px Manrope, Arial, sans-serif';
   g.fillStyle = "rgba(240,222,186,0.9)";
-  g.fillText("AURELIA", c.width / 2, 368);
+  g.fillText("DIKU", c.width / 2, 368);
   g.font = '500 24px Manrope, Arial, sans-serif';
   g.fillText("PLOT 12", c.width / 2, 412);
   const tex = new THREE.CanvasTexture(c);
@@ -1291,7 +1263,7 @@ function tvMaterial(kind: number) {
   }
   g.fillStyle = "rgba(255,255,255,0.82)";
   g.font = "600 17px Manrope, Arial, sans-serif";
-  g.fillText("AURELIA TV", 20, 32);
+  g.fillText("DIKU TV", 20, 32);
   g.font = "500 13px Manrope, Arial, sans-serif";
   g.fillStyle = "rgba(255,255,255,0.6)";
   g.fillText(["Nature · 4K", "Cinema", "Live · Cricket", "Evening News"][kind % 4], 20, 54);

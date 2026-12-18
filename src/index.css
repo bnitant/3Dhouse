@@ -219,6 +219,8 @@ a:focus-visible {
   letter-spacing: .18em; box-shadow: 0 12px 30px rgb(0 0 0 / 35%); transition: background .16s;
 }
 .lounge-action:hover { background: #f3e2c5; }
+.lounge-action.snow { color: #12202c; background: #e6f2fb; border-color: #ffffffb0; }
+.lounge-action.snow:hover { background: #ffffff; }
 .lounge-action.stand { color: #f4eee4; background: rgb(0 0 0 / 48%); border-color: #ffffff45; backdrop-filter: blur(5px); }
 @keyframes pick-up-tablet { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
 @media (max-width: 767px) {
