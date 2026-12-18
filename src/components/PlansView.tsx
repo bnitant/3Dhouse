@@ -110,13 +110,13 @@ const LEVEL_NOTES: Record<TabId, { summary: string; items: string[]; intro: stri
   },
   first: {
     intro: "Balconies to both bedrooms, a dark gaming room, an easy study.",
-    summary: "Bedrooms 3 and 4 each open through sliding glass shutters (D21, D22) onto a 5′ × 10′ lawned balcony with flowers, chairs and a glass rail. The gaming room is blacked out with neon lighting, a PS5, a racing simulator and its sofa against the curtained window. The study has a free-standing desk chair, and the front balcony has two chairs with a walkway between them.",
-    items: ["Bedroom 3 & 4 balconies · rose climbers, festoons, hanging pots", "Gaming room: blackout drapes, PS5, racing simulator, arcade", "Study: desk chair with clear floor, wall TV, two sofa cushions", "Mini theatre aisle · laundry with small drawers · front balcony for two"],
+    summary: "Bedrooms 3 and 4 each open through sliding glass shutters (D21, D22) onto a 5′ × 10′ lawned balcony with flowers, chairs and a glass rail. The gaming room is blacked out with neon lighting and four clearly separated play zones — a PS5/OLED media wall, an arcade cabinet on the north wall, a racing simulator in the south-east corner and a three-screen battle station on the south wall — each with its own clear chair or standing space. The study has a free-standing desk chair, and the front balcony has two chairs with a walkway between them.",
+    items: ["Bedroom 3 & 4 balconies · tiled rain canopies, warm downlights, teak soffits, rose climbers and festoons", "Gaming room: blackout drapes, PS5, racing simulator, arcade", "Study: desk chair with clear floor, wall TV, two sofa cushions", "Mini theatre aisle · laundry with small drawers · front balcony for two"],
   },
   terrace: {
-    intro: "The roof: a long jhula on a lawn and a front-facing sky lounge.",
-    summary: "The stair leaves the mumty through D20. To the west a long three-seat jhula sits on its own lawn; to the east a teak pergola shelters a sofa, two armchairs and a fire bowl, all turned towards the front of the house. Solar panels, the water tank and flower pots complete the roof.",
-    items: ["Long jhula under a pergola, on a lawn", "Sky lounge: sofa, armchairs and fire bowl facing the front", "4 × solar panels (7′ × 3′-6″ each) and water tank", "Flower pots and a line of light round the parapet"],
+    intro: "The roof: a long jhula and a listening lounge under teak slats.",
+    summary: "The stair leaves the mumty through D20. To the west a long three-seat jhula sits on its own lawn; to the east a teak pergola shelters a north-facing sofa, one armchair and a stone table with a listening tablet and a brass fire bowl. Solar panels, the water tank and flower pots complete the roof.",
+    items: ["Long jhula under a pergola, on a lawn", "Sky lounge: north-facing sofa, listening tablet and fire bowl", "4 × solar panels (7′ × 3′-6″ each) and water tank", "Flower pots and a line of light round the parapet"],
   },
 };
 
@@ -475,15 +475,14 @@ function FloorSheet({ kind }: { kind: "ground" | "first" | "terrace" }) {
         {line(13.8, 30.8, 13.8, 35.2, "#7d5c35", 1.8)}
         {txt(8.5, 29.3, "LONG JHULA ON LAWN", 6.1, 600)}
         {txt(8.5, 38.6, "faces the front ↓", 5.2, 500, soft)}
-        {/* sky lounge under a pergola, all seats facing the front */}
-        {rect(28.2, 29.0, 10.2, 10.8, "rgba(241,227,202,0.5)", "#a98a56", 0.9, 2)}
-        {smallFurn(29.7, 29.5, 7.2, 2.9, "#f5efe4", ink, 3)}
-        {smallFurn(28.5, 34.2, 2.6, 2.6, "#f5efe4", ink, 3)}
-        {smallFurn(35.5, 34.2, 2.6, 2.6, "#f5efe4", ink, 3)}
-        {smallFurn(31.6, 34.1, 3.3, 1.9, "#e9dece", ink, 2)}
-        <circle cx={X(33.25)} cy={Y(35.05)} r={0.55 * S} fill="#e9a04e" stroke="#a9682a" strokeWidth={0.8} />
-        {txt(33.3, 38.4, "SKY LOUNGE", 6.1, 600)}
-        {txt(33.3, 41.0, "faces the front ↓", 5.2, 500, soft)}
+        {/* World layout converted to feet: x = 20 + metres / 0.3048, y = 39 + z / 0.3048. */}
+        {rect(29.5, 30.5, 8.2, 11.5, "rgba(241,227,202,0.5)", "#a98a56", 0.9, 2)}
+        {smallFurn(30.0, 38.35, 7.55, 2.95, "#f5efe4", ink, 3)}
+        {smallFurn(35.0, 34.1, 2.6, 2.8, "#d3b28a", ink, 3)}
+        {smallFurn(31.82, 34.64, 2.62, 1.84, "#e9dece", ink, 2)}
+        {smallFurn(31.55, 35.1, 1.18, 0.65, "#241d36", ink, 1)}
+        <circle cx={X(33.94)} cy={Y(35.55)} r={0.49 * S} fill="#e9a04e" stroke="#a9682a" strokeWidth={0.8} />
+        {txt(33.6, 32.1, "SKY LOUNGE", 6.1, 600)}
         <circle cx={X(34)} cy={Y(12)} r={2.2 * S} fill="#dbe3e8" stroke="#7f9098" strokeWidth={0.9} />
         {txt(34, 15.45, "WATER TANK", 5.8, 600, soft)}
         {txt(20, 20.2, "OPEN TERRACE  ·  40′ × 44′", 8, 600)}

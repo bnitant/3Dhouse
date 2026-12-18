@@ -4,7 +4,9 @@ import {
   F1,
   F2,
   GY,
+  LOUNGE,
   PLAYER_RADIUS,
+  TELESCOPE,
   STOPS,
   hx,
   hz,
@@ -12,13 +14,28 @@ import {
 } from "./core";
 import { clamp, damp } from "./lib";
 import { buildWorld, type Adjust, type BuiltWorld, type DayMode } from "./world";
-import type { SoundHooks } from "./context";
+import type { SoundHooks, SwingRide } from "./context";
 
 export type StepSurface = "indoor" | "outdoor" | "stairs";
+
+export interface LoungePose { nearSeat: boolean; nearTablet: boolean; seated: boolean; nearSwing: SwingRide["id"] | null; riding: SwingRide["id"] | null; nearTelescope: boolean; telescopeOpen: boolean; telescopeIndex: number; telescopeName: string }
+
+export const TELESCOPE_TARGETS = [
+  { name: "Moon", object: "moon", fov: 9 },
+  { name: "Jupiter", object: "planet-jupiter", fov: 8 },
+  { name: "Saturn", object: "planet-saturn", fov: 11 },
+  { name: "Mars", object: "planet-mars", fov: 5 },
+  { name: "Venus", object: "planet-venus", fov: 6 },
+  { name: "Mercury", object: "planet-mercury", fov: 5 },
+  { name: "Neptune", object: "planet-neptune", fov: 5 },
+  { name: "Uranus", object: "planet-uranus", fov: 5 },
+] as const;
 
 export interface EngineCallbacks {
   onReady?: () => void;
   onLock?: (locked: boolean) => void;
+  onLoungePose?: (pose: LoungePose) => void;
+  onTablet?: () => void;
   onHud?: (label: string) => void;
   onStep?: (running: boolean, surface: StepSurface) => void;
   onBump?: (strength: number) => void;
@@ -77,6 +94,9 @@ export class TourEngine {
   private container: HTMLElement;
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
+  private softwareGL = false;
+  private highQuality = true;
+  private gpuFence: WebGLSync | null = null;
   private built: BuiltWorld;
   private camera: THREE.PerspectiveCamera;
   private cb: EngineCallbacks;
@@ -113,18 +133,57 @@ export class TourEngine {
   private shadowClock = 1;
   private feel: Feel = { ...DEFAULT_FEEL };
   private stepMark = 0;
+  private seated = false;
+  private telescopeOpen = false;
+  private telescopeIndex = 0;
+  private readonly telescopeTargetPos = new THREE.Vector3();
+  private readonly telescopeEye = new THREE.Vector3();
+  private swingRide: SwingRide | null = null;
+  private readonly swingEye = new THREE.Vector3(0, 0.94, -0.02);
+  private readonly swingWorldEye = new THREE.Vector3();
+  private tabletOpen = false;
+  private poseKey = -1;
 
   private handleResize = () => {
     const w = Math.max(1, this.container.clientWidth || window.innerWidth);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    if (this.softwareGL && !this.highQuality) this.renderer.setPixelRatio(Math.min(1, Math.sqrt(260000 / (w * h))));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
-    if (this.mode !== "fpv") return;
+    if (this.mode !== "fpv" || this.tabletOpen || e.altKey || e.ctrlKey || e.metaKey) return;
+    if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable=true], [role=dialog]')) return;
     const k = e.key.toLowerCase();
+    if (this.telescopeOpen) {
+      if (k === "escape" || k === "g") {
+        e.preventDefault();
+        this.closeTelescope();
+      } else if (k === "arrowright" || k === "tab") {
+        e.preventDefault();
+        this.cycleTelescope(1);
+      } else if (k === "arrowleft") {
+        e.preventDefault();
+        this.cycleTelescope(-1);
+      }
+      return;
+    }
+    if (k === "f" || k === "t" || k === "g") {
+      if (e.repeat) return;
+      if (k === "f" && (this.seated || this.swingRide || this.getLoungePose().nearSeat || this.getLoungePose().nearSwing)) {
+        e.preventDefault();
+        this.toggleSit();
+      } else if (k === "t" && this.getLoungePose().nearTablet) {
+        e.preventDefault();
+        this.cb.onTablet?.();
+      } else if (k === "g" && this.getLoungePose().nearTelescope) {
+        e.preventDefault();
+        this.openTelescope();
+      }
+      return;
+    }
     if (!ACTIVE.has(k)) return;
     if (k.startsWith("arrow") || k === " ") e.preventDefault();
     this.keys.add(k);
@@ -150,7 +209,7 @@ export class TourEngine {
     this.addLook(mx, my, "lock");
   };
   private handleMouseDown = (e: MouseEvent) => {
-    if (this.mode !== "fpv" || this.coarse) return;
+    if (this.mode !== "fpv" || this.coarse || this.tabletOpen) return;
     if (e.button !== 0) return;
     if (!this.locked) {
       this.dragging = true;
@@ -172,6 +231,7 @@ export class TourEngine {
   };
   private handlePointerLock = () => {
     const now = document.pointerLockElement === this.canvas;
+    if (now && this.tabletOpen) { document.exitPointerLock?.(); return; }
     if (now !== this.locked) {
       this.locked = now;
       if (now) this.lockEngagedAt = performance.now();
@@ -211,10 +271,14 @@ export class TourEngine {
     this.canvas.style.height = "100%";
     this.canvas.style.outline = "none";
     this.canvas.style.touchAction = this.coarse ? "none" : "auto";
+    this.canvas.tabIndex = -1;
     this.canvas.setAttribute("aria-label", "Interactive first-person 3D view of Aurelia house");
     container.appendChild(this.canvas);
 
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    this.softwareGL = !!info && /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -229,7 +293,8 @@ export class TourEngine {
     this.camera.rotation.order = "YXZ";
 
     this.built = buildWorld(this.renderer);
-    if (window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) < 5) {
+    if (this.softwareGL || window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) < 5) {
+      this.highQuality = false;
       this.built.setQuality(false);
     }
 
@@ -257,6 +322,8 @@ export class TourEngine {
   /* ------------------------------ public API ------------------------------ */
 
   startWalkthrough(stop: TeleportStop = STOPS[0]) {
+    this.closeTelescope();
+    if (this.seated || this.swingRide) this.standUp();
     this.mode = "fpv";
     this.camera.fov = this.feel.fov;
     this.camera.near = 0.065;
@@ -271,6 +338,8 @@ export class TourEngine {
   }
 
   returnToOverview() {
+    this.closeTelescope();
+    if (this.seated || this.swingRide) this.standUp();
     this.mode = "attract";
     this.keys.clear();
     this.touchMove.x = 0;
@@ -284,6 +353,8 @@ export class TourEngine {
   }
 
   teleport(stop: TeleportStop, silent = false) {
+    this.closeTelescope();
+    if (this.seated || this.swingRide) this.standUp();
     const ref = stop.floor;
     const candidates: [number, number][] = [
       [0, 0],
@@ -323,16 +394,19 @@ export class TourEngine {
     this.player.pitch = pitch;
     this.player.targetPitch = pitch;
     this.player.bob = 0;
+    this.publishLoungePose();
     if (!silent) this.updateHud(true);
   }
 
   setMoveInput(x: number, y: number) {
+    if (this.tabletOpen || this.seated) return;
     this.touchMove.x = clamp(x, -1, 1);
     this.touchMove.y = clamp(y, -1, 1);
   }
 
   addLook(dx: number, dy: number, source: "lock" | "drag" | "touch" = this.coarse ? "touch" : "lock") {
     if (this.mode !== "fpv") return;
+    if (this.tabletOpen) return;
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     const cdx = clamp(dx, -260, 260);
     const cdy = clamp(dy, -260, 260);
@@ -343,7 +417,7 @@ export class TourEngine {
   }
 
   requestLook() {
-    if (this.mode !== "fpv" || this.coarse) return;
+    if (this.mode !== "fpv" || this.coarse || this.tabletOpen) return;
     if (document.pointerLockElement === this.canvas) return;
     try {
       const p = this.canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
@@ -354,13 +428,21 @@ export class TourEngine {
   }
 
   exitLook() {
-    if (this.locked) document.exitPointerLock?.();
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock?.();
   }
 
   setTimeOfDay(mode: DayMode) {
     this.built.setTimeOfDay(mode);
     this.renderer.shadowMap.needsUpdate = true;
   }
+
+  setRain(on: boolean) { this.built.setRain(on); }
+
+  getRain() { return this.built.getRain(); }
+
+  setSnow(on: boolean) { this.built.setSnow(on); }
+
+  getSnow() { return this.built.getSnow(); }
 
   getTimeOfDay(): DayMode {
     return this.built.getTimeOfDay();
@@ -398,6 +480,7 @@ export class TourEngine {
   }
 
   setQuality(high: boolean) {
+    this.highQuality = high;
     this.built.setQuality(high);
     this.renderer.shadowMap.needsUpdate = true;
     this.handleResize();
@@ -405,6 +488,186 @@ export class TourEngine {
 
   get isCoarse() {
     return this.coarse;
+  }
+
+  get isHighQuality() { return this.highQuality; }
+
+  getLoungePose(): LoungePose {
+    const p = this.player;
+    const onTerrace = this.mode === "fpv" && Math.abs(p.feetY - F2) < 0.35 && p.x > 2.1;
+    const nearSwing = this.nearestSwing();
+    return {
+      seated: this.seated,
+      nearSeat: onTerrace && Math.hypot(p.x - LOUNGE.seat.x, p.z - LOUNGE.seat.standZ) < 1.55,
+      nearTablet: onTerrace && (this.seated || Math.hypot(p.x - LOUNGE.tablet.x, p.z - LOUNGE.tablet.z) < 1.55),
+      nearSwing: nearSwing?.id ?? null,
+      riding: this.swingRide?.id ?? null,
+      nearTelescope:
+        !this.telescopeOpen &&
+        this.mode === "fpv" &&
+        Math.abs(p.feetY - TELESCOPE.floor) < 0.35 &&
+        Math.hypot(p.x - TELESCOPE.x, p.z - TELESCOPE.z) < 1.55,
+      telescopeOpen: this.telescopeOpen,
+      telescopeIndex: this.telescopeIndex,
+      telescopeName: TELESCOPE_TARGETS[this.telescopeIndex].name,
+    };
+  }
+
+  private nearestSwing() {
+    if (this.mode !== "fpv" || this.seated || this.swingRide) return null;
+    const p = this.player;
+    return this.built.swings.find((ride) => Math.abs(p.feetY - ride.floor) < 0.3 &&
+      Math.hypot(p.x - ride.approachX, p.z - ride.approachZ) < 1.25) ?? null;
+  }
+
+  private publishLoungePose() {
+    const pose = this.getLoungePose();
+    const key = +pose.nearSeat + 2 * +pose.nearTablet + 4 * +pose.seated +
+      8 * (pose.nearSwing === "garden" ? 1 : pose.nearSwing === "terrace" ? 2 : 0) +
+      32 * (pose.riding === "garden" ? 1 : pose.riding === "terrace" ? 2 : 0) +
+      128 * +pose.nearTelescope + 256 * +pose.telescopeOpen + pose.telescopeIndex * 1024;
+    if (key === this.poseKey) return;
+    this.poseKey = key;
+    this.cb.onLoungePose?.(pose);
+  }
+
+  setTabletOpen(open: boolean) {
+    this.tabletOpen = open;
+    this.handleBlur();
+    this.lookTouches.clear();
+    this.player.vx = this.player.vz = 0;
+    if (open) this.exitLook();
+  }
+
+  openTelescope() {
+    if (this.telescopeOpen || this.tabletOpen || !this.getLoungePose().nearTelescope) return;
+    const rig = this.built.telescopes[0];
+    if (rig) {
+      const pos = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+      let bestY = -Infinity;
+      TELESCOPE_TARGETS.forEach((def, i) => {
+        const obj = this.built.scene.getObjectByName(def.object);
+        if (!obj) return;
+        obj.getWorldPosition(pos);
+        dir.copy(pos).sub(rig.group.position).normalize();
+        if (dir.y > bestY) {
+          bestY = dir.y;
+          this.telescopeIndex = i;
+        }
+      });
+    }
+    this.telescopeOpen = true;
+    this.camera.near = 2;
+    this.camera.updateProjectionMatrix();
+    this.handleBlur();
+    this.lookTouches.clear();
+    this.player.vx = this.player.vz = 0;
+    this.exitLook();
+    this.publishLoungePose();
+  }
+
+  closeTelescope() {
+    if (!this.telescopeOpen) return;
+    this.telescopeOpen = false;
+    this.camera.near = 0.065;
+    this.camera.updateProjectionMatrix();
+    this.publishLoungePose();
+  }
+
+  cycleTelescope(dir: 1 | -1) {
+    if (!this.telescopeOpen) return;
+    this.telescopeIndex = (this.telescopeIndex + dir + TELESCOPE_TARGETS.length) % TELESCOPE_TARGETS.length;
+    this.publishLoungePose();
+  }
+
+  private updateTelescopeCamera(dt: number) {
+    const rig = this.built.telescopes[0];
+    const def = TELESCOPE_TARGETS[this.telescopeIndex];
+    const target = this.built.scene.getObjectByName(def.object);
+    if (!rig || !target) return;
+    target.getWorldPosition(this.telescopeTargetPos);
+    rig.tube.lookAt(this.telescopeTargetPos);
+    rig.tube.updateWorldMatrix(true, true);
+    rig.eyepiece.getWorldPosition(this.telescopeEye);
+    this.camera.position.copy(this.telescopeEye);
+    this.camera.lookAt(this.telescopeTargetPos);
+    const nextFov = damp(this.camera.fov, def.fov, 7, dt);
+    if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  toggleSit() {
+    if (this.tabletOpen) return;
+    if (this.swingRide || this.seated) this.standUp();
+    else if (this.nearestSwing()) this.sitOnSwing();
+    else this.sitOnSofa();
+  }
+
+  sitOnSwing() {
+    const ride = this.nearestSwing();
+    if (!ride || this.tabletOpen) return;
+    this.handleBlur();
+    this.touchMove.x = this.touchMove.y = 0;
+    this.player.vx = this.player.vz = 0;
+    ride.occupied = true;
+    this.swingRide = ride;
+    this.player.feetY = ride.floor;
+    this.player.targetYaw = ride.root.rotation.y + Math.PI;
+    this.player.targetPitch = -0.06;
+    this.updateSwingCamera();
+    this.publishLoungePose();
+  }
+
+  private updateSwingCamera() {
+    if (!this.swingRide) return;
+    this.swingRide.seat.updateWorldMatrix(true, false);
+    const eye = this.swingWorldEye.copy(this.swingEye);
+    this.swingRide.seat.localToWorld(eye);
+    this.player.x = eye.x;
+    this.player.z = eye.z;
+    this.camera.position.copy(eye);
+    this.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
+  }
+
+  sitOnSofa() {
+    if (this.tabletOpen || this.seated || !this.getLoungePose().nearSeat) return;
+    const s = LOUNGE.seat, p = this.player;
+    this.seated = true;
+    this.handleBlur();
+    p.x = s.x; p.z = s.z; p.feetY = s.y;
+    p.vx = p.vz = 0;
+    p.targetYaw = s.yaw; p.targetPitch = -0.1;
+    this.publishLoungePose();
+  }
+
+  standUp() {
+    if (this.swingRide) {
+      const ride = this.swingRide;
+      ride.occupied = false;
+      this.swingRide = null;
+      this.handleBlur();
+      this.touchMove.x = this.touchMove.y = 0;
+      const p = this.player;
+      p.x = ride.approachX;
+      p.z = ride.approachZ;
+      p.feetY = p.visualY = ride.floor;
+      p.vx = p.vz = 0;
+      p.targetYaw = ride.root.rotation.y + Math.PI;
+      p.targetPitch = 0;
+      this.publishLoungePose();
+      return;
+    }
+    if (!this.seated) return;
+    const s = LOUNGE.seat, p = this.player;
+    this.seated = false;
+    this.handleBlur();
+    p.x = s.x; p.z = s.standZ; p.feetY = p.visualY = s.y;
+    p.vx = p.vz = 0;
+    p.targetYaw = s.yaw; p.targetPitch = 0;
+    this.publishLoungePose();
   }
 
   /* ------------------------------- internals ------------------------------- */
@@ -422,7 +685,7 @@ export class TourEngine {
         label = "Terrace · Staircase (Mumty)";
       } else if (z < hz(7.5)) {
         label = "Terrace · Solar array";
-      } else if (x < hx(17) && z > hz(26) && z < hz(42)) {
+      } else if (this.swingRide?.id === "terrace" || (x < hx(17) && z > hz(26) && z < hz(42))) {
         label = "Terrace · Jhula lawn";
       } else if (x > hx(27) && z > hz(28) && z < hz(41)) {
         label = "Terrace · Sky lounge";
@@ -469,7 +732,7 @@ export class TourEngine {
       label = "Outside · Main gate (G1)";
     } else if (z > hz(44) + 0.2 && x >= 1.85) {
       label = "Outside · Carport & parking";
-    } else if (z > hz(44) + 0.2 && x <= -1.0) {
+    } else if (this.swingRide?.id === "garden" || (z > hz(44) + 0.2 && x <= -1.0)) {
       label = "Outside · Garden & jhula";
     } else if (z > hz(44) + 0.2) {
       label = "Outside · Main entrance driveway";
@@ -491,18 +754,24 @@ export class TourEngine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
     const now = performance.now() / 1000;
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (gl.isContextLost()) return;
     const dt = Math.min(0.05, Math.max(0.0001, now - this.last));
     this.last = now;
+    if (this.tabletOpen) return;
     this.clock += dt;
     const t = this.clock;
 
     if (this.mode === "fpv") {
       this.updateWalker(dt);
       this.built.update(t, dt, this.player.x, this.player.feetY, this.player.z);
+      if (this.swingRide) this.updateSwingCamera();
+      if (this.telescopeOpen) this.updateTelescopeCamera(dt);
       this.updateHud();
+      this.publishLoungePose();
       // Continuous spatial audio cues: terrace fire bowl crackle + indoor/outdoor wind & birds
       const p = this.player;
-      const fireDist = Math.hypot(p.x - 4.05, p.feetY - F2, p.z - -1.2);
+      const fireDist = Math.hypot(p.x - LOUNGE.fire.x, p.feetY - F2, p.z - LOUNGE.fire.z);
       const fireProx = clamp(1 - fireDist / 10.5, 0, 1);
       const indoors =
         p.feetY < F2 - 0.5 &&
@@ -515,7 +784,8 @@ export class TourEngine {
     } else {
       // cinematic arrival: a slow lateral drift on the avenue, looking into the plot
       const a = t * 0.052;
-      this.camera.position.set(2.95 + Math.sin(a) * 1.85, 2.7 + Math.sin(a * 1.37) * 0.05, 17.3 + Math.sin(a * 0.63 + 1.4) * 0.5);
+      // Drift along the north footpath (kerb side) so passing traffic never clips the lens.
+      this.camera.position.set(3.0 + Math.sin(a) * 1.75, 2.72 + Math.sin(a * 1.37) * 0.05, 14.92 + Math.sin(a * 0.63 + 1.4) * 0.1);
       this.camera.fov = 46;
       this.camera.rotation.order = "YXZ";
       this.camera.lookAt(-0.7 + Math.sin(a * 0.7) * 0.4, 3.55, -2.1);
@@ -523,11 +793,22 @@ export class TourEngine {
     }
 
     this.shadowClock += dt;
-    if (this.shadowClock >= 0.2) {
+    // Pace drawing, not input: short key presses must still move the walker on a slow GPU.
+    if (this.gpuFence) {
+      if (gl.clientWaitSync(this.gpuFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+      gl.deleteSync(this.gpuFence);
+      this.gpuFence = null;
+    }
+    if (this.shadowClock >= (this.softwareGL ? 1.2 : 0.2)) {
       this.shadowClock = 0;
       this.renderer.shadowMap.needsUpdate = true;
     }
     this.renderer.render(this.built.scene, this.camera);
+    // Do not queue another expensive frame while a software GPU is still drawing this one.
+    if (this.softwareGL) {
+      this.gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+    }
     if (!this.started) {
       this.started = true;
       this.cb.onReady?.();
@@ -535,6 +816,7 @@ export class TourEngine {
   };
 
   private updateWalker(dt: number) {
+    if (this.tabletOpen || this.telescopeOpen) return;
     const p = this.player;
     const k = this.keys;
     const run = k.has("shift");
@@ -552,6 +834,17 @@ export class TourEngine {
     p.pitch = damp(p.pitch, p.targetPitch, 24, dt);
     if (Math.abs(p.targetYaw - p.yaw) < 0.0001) p.yaw = p.targetYaw;
     if (Math.abs(p.targetPitch - p.pitch) < 0.0001) p.pitch = p.targetPitch;
+
+    if (this.swingRide) {
+      this.updateSwingCamera();
+      return;
+    }
+    if (this.seated) {
+      p.visualY = damp(p.visualY, p.feetY + 1.27 - EYE, 9, dt);
+      this.camera.position.set(p.x, p.visualY + EYE, p.z);
+      this.camera.rotation.set(p.pitch, p.yaw, 0);
+      return;
+    }
 
     let ix = 0;
     let iy = 0;
@@ -657,6 +950,7 @@ export class TourEngine {
 
   dispose() {
     if (this.disposed) return;
+    if (this.swingRide) this.swingRide.occupied = false;
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
@@ -674,6 +968,7 @@ export class TourEngine {
     this.canvas.removeEventListener("touchend", this.handleTouchEnd);
     this.canvas.removeEventListener("touchcancel", this.handleTouchEnd);
     if (this.locked) document.exitPointerLock?.();
+    if (this.gpuFence) (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.gpuFence);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.canvas.remove();

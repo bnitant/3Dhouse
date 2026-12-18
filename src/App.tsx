@@ -6,14 +6,16 @@ type View = "arrival" | "plans";
 
 export default function App() {
   const [view, setView] = useState<View>("arrival");
-  const [pendingStart, setPendingStart] = useState(false);
+  const [pendingStart, setPendingStart] = useState<"arrival" | "skylounge" | null>(
+    () => window.location.hash === "#sky-lounge" ? "skylounge" : null,
+  );
 
   if (view === "plans") {
     return (
       <PlansView
         onBack={() => setView("arrival")}
         onEnter3D={() => {
-          setPendingStart(true);
+          setPendingStart("arrival");
           setView("arrival");
         }}
       />
@@ -23,8 +25,8 @@ export default function App() {
   return (
     <Experience
       onOpenPlans={() => setView("plans")}
-      autoStart={pendingStart}
-      onAutoStartConsumed={() => setPendingStart(false)}
+      startAt={pendingStart}
+      onAutoStartConsumed={() => setPendingStart(null)}
     />
   );
 }

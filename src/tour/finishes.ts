@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Ctx } from "./context";
 import { box, cyl, group, materialCache, mesh, planeMesh, textures } from "./lib";
+import { realTex } from "./realtex";
 
 let cache: Map<string, THREE.MeshStandardMaterial> | null = null;
 
@@ -9,19 +10,31 @@ export function floorMat(key: string): THREE.MeshStandardMaterial {
   const hit = cache.get(key);
   if (hit) return hit;
   const defs: Record<string, [THREE.Texture, number]> = {
-    oakWarm: [textures.oak([2.4, 2.4], "#ac835b"), 0.58],
-    oakPale: [textures.oak([2.4, 2.4], "#c5a27a"), 0.62],
-    oakDark: [textures.oak([2.4, 2.4], "#6e4b33"), 0.6],
-    marbleCream: [textures.marble("#e9e3d9", "#a69a8a", "#cfc5b5", [3, 3], 5), 0.22],
-    marbleGrey: [textures.marble("#d2cdc4", "#7e7971", "#bcb5aa", [3, 3], 8), 0.24],
-    stoneKota: [textures.stoneFloor("#c9c0b0", "#b2a897", 4, [4.5, 5.5]), 0.7],
-    terraceTile: [textures.stoneFloor("#c2b6a2", "#a79a85", 4, [3.4, 3.8]), 0.82],
-    bathTile: [textures.stoneFloor("#cfc6b9", "#b7ad9e", 4, [2.2, 3.4]), 0.38],
+    oakWarm: [realTex.floorWarm(), 0.5],
+    oakPale: [realTex.floorPale(), 0.52],
+    oakDark: [realTex.floorDark(), 0.5],
+    marbleCream: [realTex.marble([3, 3]), 0.24],
+    marbleGrey: [realTex.marble([3, 3]), 0.28],
+    stoneKota: [realTex.concreteFloor([4.5, 5.5]), 0.72],
+    terraceTile: [realTex.concreteFloor([3.4, 3.8]), 0.84],
+    bathTile: [realTex.concreteFloor([2.2, 3.4]), 0.42],
   };
   const d = defs[key];
   const mat = new THREE.MeshStandardMaterial(
     d ? { map: d[0], roughness: d[1], envMapIntensity: 0.35 } : { color: 0x555555, roughness: 0.8 },
   );
+  if (key.startsWith("marble")) {
+    mat.color.set(key === "marbleCream" ? 0xf2eadc : 0xb9bcba);
+    mat.normalMap = realTex.marbleNormal([3, 3]);
+    mat.normalScale = new THREE.Vector2(0.32, 0.32);
+    mat.roughnessMap = realTex.marbleRoughness([3, 3]);
+  } else if (key === "stoneKota" || key === "terraceTile" || key === "bathTile") {
+    const rep: [number, number] = key === "stoneKota" ? [4.5, 5.5] : key === "terraceTile" ? [3.4, 3.8] : [2.2, 3.4];
+    mat.color.set(key === "stoneKota" ? 0xd8cdb8 : key === "terraceTile" ? 0xcfc2ab : 0xe2ddd2);
+    mat.normalMap = realTex.concreteFloorNormal(rep);
+    mat.normalScale = new THREE.Vector2(0.62, 0.62);
+    mat.roughnessMap = realTex.concreteFloorRoughness(rep);
+  }
   if (!d) {
     const map = key === "carpetCharcoal" ? textures.rug("#242220", "#302e2b", "#181716", 2) : textures.stoneFloor();
     mat.map = map;
