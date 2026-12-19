@@ -19,6 +19,24 @@ lawn, upholstery, joinery and timber floors.
 | **Terrace** | Solar array, telescope, sky lounge, garden jhula, stair mumty |
 | **Scene dock** | Day / golden hour / night, sun, lamps, exposure, haze, FOV, walk speed, run, head-bob, quality, photo download, sound toggle |
 
+### Real night sky: galaxies, Orion, Earth & Gargantua
+
+At **Night** the terrace telescope now looks out on live deep-sky objects rendered from
+photographic maps, every one of them in motion and visible with the naked eye as well:
+
+* **Gargantua** — the Interstellar black hole. A real-time **raymarched gravitational-lensing
+  shader**: light from behind bends over and under the shadow, Doppler beaming blazes the
+  approaching crescent white-hot, and the dusty amber accretion plasma swirls on Keplerian
+  orbits. No textures — it is computed every frame.
+* **Andromeda (M31)** and the **Whirlpool (M51)** — Hubble-style portraits driven by a
+  dual-phase **differential galactic rotation** shader, plus 320 orbiting 3D star clusters each.
+* **Sombrero (M104)** — the edge-on bulge and dark dust lane, with its own orbiting clusters.
+* **Orion Nebula (M42)** — the pink/teal stellar nursery, its gas drifting and shimmering.
+* **Planet Earth** — a rotating Blue Marble globe with a day/night terminator, ocean sun-glint
+  and a glowing atmosphere rim.
+* The seven planets and the Moon are still on the arc, so the eyepiece sweeps **14 targets**
+  west to east.
+
 ### New in this revision
 
 - **A proper avenue:** 1.15 m flagstone footpaths on both sides, kerbs that are dropped at
@@ -164,7 +182,9 @@ the vinyl-screen tablet, beneath three pendant lanterns.
 - **Menus:** `Esc` or `M` shows/hides them; on touch use the small menu button
 - **Mute:** speaker button in the header
 - **Snow play:** `B` throws a snowball, `N` builds a snowman (once snow has settled)
-- **Telescope:** `G` to look, drag to rotate, wheel / pinch / `+` `-` to zoom, `R` to reset
+- **Telescope:** `G` to look. A target menu opens with all 14 views — click one to jump to
+  it and the list collapses to the single name button. Drag to rotate, wheel / pinch /
+  `+` `-` to zoom, `R` to reset. An ambient orbital soundscape plays while looking through.
 
 ## Development
 
@@ -195,7 +215,8 @@ src/
   tour/
     core.ts                dimensions, collision world, tour stops
     world.ts               scene assembly, lighting, time of day
-    nightSky.ts            real-texture moon and planets, aurora, meteors, satellites, fireflies
+    nightSky.ts            animated deep sky (Andromeda, Whirlpool, Sombrero, Orion, Earth),
+                           raymarched Gargantua, real-texture moon & planets, aurora, meteors
     weather.ts             clouds, rain, and the snow simulation (tracks, snowballs, snowmen)
     shell.ts               structure, stairs, doors, windows, facade
     roomsGround.ts         ground-floor rooms and furniture
