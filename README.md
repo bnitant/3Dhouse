@@ -184,7 +184,7 @@ the vinyl-screen tablet, beneath three pendant lanterns.
 - **Snow play:** `B` throws a snowball, `N` builds a snowman (once snow has settled)
 - **Telescope:** `G` to look. A target menu opens with all 14 views — click one to jump to
   it and the list collapses to the single name button. Drag to rotate, wheel / pinch /
-  `+` `-` to zoom, `R` to reset. An ambient orbital soundscape plays while looking through.
+  `+` `-` to zoom, `R` to reset. No orbital soundscape plays while looking through; general scene ambience such as wind and birds continues.
 
 ## Development
 
