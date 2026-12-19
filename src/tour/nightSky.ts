@@ -459,9 +459,10 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     mat: THREE.ShaderMaterial;
     tilt: THREE.Group;
     solidSpin: number;
-    starPos: THREE.BufferAttribute;
+    starPos: THREE.BufferAttribute | null;
     starData: { rad: number; ang: number; omega: number; yOff: number }[];
   }[] = [];
+  const starDot = radialTex(64, [[0, "white"], [0.3, "rgba(230,240,255,0.65)"], [1, "rgba(230,240,255,0)"]]);
   for (const gdef of GALAXIES) {
     const dir = skyPoint(gdef.az, gdef.el, 1);
     const toViewer = dir.clone().negate();
@@ -483,30 +484,31 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     mesh.name = `${gdef.name}-galaxy`;
     tilt.add(mesh);
 
-    // 3D orbiting star clusters & OB associations aligned to the galaxy's disk plane
-    const SCOUNT = 320;
-    const sPos = new THREE.Float32BufferAttribute(new Float32Array(SCOUNT * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    const sCol = new Float32Array(SCOUNT * 3);
-    const srnd = makeRng(gdef.name.length * 431 + 17);
+    let sPos: THREE.Float32BufferAttribute | null = null;
     const starData: { rad: number; ang: number; omega: number; yOff: number }[] = [];
-    const maxR = Math.min(gdef.width, gdef.height) * 0.42;
-    for (let i = 0; i < SCOUNT; i++) {
-      const t = Math.pow(srnd(), 0.75);
-      const rad = maxR * (0.08 + t * 0.92);
-      const arm = (i % 2) * Math.PI + t * 3.1;
-      const ang = arm + (srnd() - 0.5) * (0.65 + (1 - t) * 0.8);
-      const omega = (0.14 / (0.18 + t)) * (gdef.flowSpeed / 0.24);
-      const yOff = (srnd() - 0.5) * 0.6;
-      starData.push({ rad, ang, omega, yOff });
-      const pink = srnd() > 0.85;
-      const warm = t < 0.25 || srnd() > 0.7;
-      const cr = pink ? 1.0 : warm ? 1.0 : 0.76;
-      const cg = pink ? 0.62 : warm ? 0.91 : 0.88;
-      const cb = pink ? 0.78 : warm ? 0.72 : 1.0;
-      const b = 0.55 + srnd() * 0.45;
-      sCol.set([cr * b, cg * b, cb * b], i * 3);
-    }
     if (gdef.orbitStars !== false) {
+      // 3D orbiting star clusters & OB associations aligned to the galaxy's disk plane
+      const SCOUNT = 320;
+      sPos = new THREE.Float32BufferAttribute(new Float32Array(SCOUNT * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      const sCol = new Float32Array(SCOUNT * 3);
+      const srnd = makeRng(gdef.name.length * 431 + 17);
+      const maxR = Math.min(gdef.width, gdef.height) * 0.42;
+      for (let i = 0; i < SCOUNT; i++) {
+        const t = Math.pow(srnd(), 0.75);
+        const rad = maxR * (0.08 + t * 0.92);
+        const arm = (i % 2) * Math.PI + t * 3.1;
+        const ang = arm + (srnd() - 0.5) * (0.65 + (1 - t) * 0.8);
+        const omega = (0.14 / (0.18 + t)) * (gdef.flowSpeed / 0.24);
+        const yOff = (srnd() - 0.5) * 0.6;
+        starData.push({ rad, ang, omega, yOff });
+        const pink = srnd() > 0.85;
+        const warm = t < 0.25 || srnd() > 0.7;
+        const cr = pink ? 1.0 : warm ? 1.0 : 0.76;
+        const cg = pink ? 0.62 : warm ? 0.91 : 0.88;
+        const cb = pink ? 0.78 : warm ? 0.72 : 1.0;
+        const b = 0.55 + srnd() * 0.45;
+        sCol.set([cr * b, cg * b, cb * b], i * 3);
+      }
       const sGeo = new THREE.BufferGeometry().setAttribute("position", sPos).setAttribute("color", new THREE.BufferAttribute(sCol, 3));
       const sLayer = new THREE.Group();
       // Match the image's inclined major axis + foreshortening
@@ -517,7 +519,6 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
       );
       sLayer.rotation.z = -gdef.majorAngle;
       sLayer.scale.set(1, gdef.minorScale, 1);
-      const starDot = radialTex(64, [[0, "white"], [0.3, "rgba(230,240,255,0.65)"], [1, "rgba(230,240,255,0)"]]);
       const starsPts = new THREE.Points(sGeo, new THREE.PointsMaterial({ ...glow, map: starDot, vertexColors: true, size: 0.16, opacity: 0.78, sizeAttenuation: true }));
       starsPts.name = `${gdef.name}-stars`;
       sLayer.add(starsPts);
@@ -1011,12 +1012,14 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
       for (const ga of galaxyAnim) {
         ga.mat.uniforms.uTime.value = clock;
         if (ga.solidSpin !== 0) ga.tilt.rotateZ(dt * ga.solidSpin);
-        for (let i = 0; i < ga.starData.length; i++) {
-          const sd = ga.starData[i];
-          sd.ang += dt * sd.omega;
-          ga.starPos.setXYZ(i, Math.cos(sd.ang) * sd.rad, Math.sin(sd.ang) * sd.rad, sd.yOff);
+        if (ga.starPos) {
+          for (let i = 0; i < ga.starData.length; i++) {
+            const sd = ga.starData[i];
+            sd.ang += dt * sd.omega;
+            ga.starPos.setXYZ(i, Math.cos(sd.ang) * sd.rad, Math.sin(sd.ang) * sd.rad, sd.yOff);
+          }
+          ga.starPos.needsUpdate = true;
         }
-        ga.starPos.needsUpdate = true;
       }
       // Earth: one slow real-time rotation (~3 min per turn at sky scale)
       if (earthSpin) earthSpin.rotation.y += dt * 0.05;

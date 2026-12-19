@@ -653,9 +653,7 @@ function buildGarden(ctx: Ctx) {
   jhula(ctx, gjx, gjz, 0.0, Math.PI / 2, 2.2, 0.92, true, true);
   const apron = mesh(ctx.root, new THREE.CylinderGeometry(2.35, 2.42, 0.055, 44), M.stone, gjx, 0.03, gjz, { cast: false });
   apron.receiveShadow = true;
-  // The two sitting blocks that used to stand behind the garden swing — and were
-  // briefly relocated to the front wall — are removed completely so the entrance
-  // frontage and the lawn behind the jhula stay open and clean.
+  // Keep the lawn behind the garden swing and the front wall open and uncluttered.
   // Straight stepping-stone link from the north edge of the jhula pad to the moon-garden basin
   for (const pz of [5.32, 4.64]) lowBox(ctx, 0.56, 0.03, 0.5, M.stone, gjx, 0.016, pz, 0);
   // clipped hedge corners around the swing, with rose clusters
