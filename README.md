@@ -4,9 +4,8 @@ An interactive architectural showcase: browse the floor plans, then walk a fully
 two-storey family house in first person. Built with **React 19 + Vite 7 + Tailwind CSS 4 +
 Three.js**.
 
-The project is entirely procedural at runtime — every wall, piece of furniture, plant, car
-and person is generated from code — with real photographic texture maps inlined for the
-lawn, upholstery, joinery and timber floors.
+The house, most furniture, plants, cars and people are generated procedurally at runtime.
+Photographic texture maps and a few detailed 3D props are inlined into the build.
 
 ## Experience
 
@@ -72,6 +71,44 @@ photographic maps, every one of them in motion and visible with the naked eye as
 
 ### Latest touches
 
+- **Park mountain, multi-tier waterfall & stream out of town:** a craggy sculpted mountain
+  rises on the west side of the park with a two-tier ballistic waterfall, real gravity-driven
+  water splash & mist physics, foaming plunge pool, arched stone & teak footbridge, and a
+  winding flow-mapped stream passing through a stone culvert beneath the park wall out of
+  town — complete with spatial multi-band falling water and splash audio (`Places → Park waterfall`).
+- **Terrace planter walls & deck precision:** terrace jhula deck and stone planter troughs now
+  sit flush inside the west/south parapets and extend cleanly right up to the mumty/doorway
+  wall with recessed soil (zero Z-fighting) and lush foliage.
+- **Fuller trees & realistic bushes everywhere:** trees carry denser multi-layered canopies
+  with sunlit crown shading, and all smooth hedge spheres were replaced with globally batched
+  alpha-cut leafy bush clumps.
+- **Accurate portal/room occlusion culling & exterior speed:** all architectural shell elements
+  (walls, slabs, stairs, doors, windows, parapets) are strictly preserved so nothing ever
+  vanishes; only genuinely enclosed interior rooms behind solid walls are culled when outside,
+  and parked/street vehicles are statically merged per material.
+- **FPS overlay:** a live `FPS: nn` badge is fixed to the top-left corner.
+- **Upgraded realistic vehicles:** the parked Sports Grand Tourer (`DIKU 01`), Luxury SUV
+  (`DIKU 02`), Superbike (`DIKU 03`) and street traffic cars feature true see-through
+  greenhouses with visible leather interiors (and an exposed V10 engine bay on the sports
+  car), forged multi-spoke alloy wheels with drilled brake rotors and calipers, curved
+  wheel-arch flares, carbon aero parts, flush mirror glass, cowl wipers and crisp plates.
+- **Realism FX everywhere (volumetric lighting removed & exterior optimized):**
+  - **Soft shadows:** tuned `PCFSoftShadowMap` with tight frustum and lean shadow casters.
+  - **Planar reflections:** proximity-gated real `Reflector` mirrors in the living room,
+    foyer, all four ensuite baths, guest WC, Bedroom 3 and terrace reflecting pool.
+  - **Flow-map water:** dual-phase animated flow distortion and caustics on the garden
+    water basin, terrace reflecting pool, park fountain, clubhouse pool and Bedroom 3 fountain.
+  - **GPU particle system & Poisson-disk sampling:** batched GPU indoor dust motes, candle
+    & fire-bowl embers, garden pollen/fireflies, river pebbles and natural flower-bed layout.
+  - **Ambient occlusion:** baked edge AO maps plus batched soft contact AO shadows under
+    furniture, vehicles, trees and garden features.
+  - **Texture splatting & turbulence:** blended natural variation on lawns, pavers,
+    asphalt, plaster walls and rugs.
+  - **Edge wear & subsurface scattering:** handcrafted wear on dark timber/metalwork and
+    translucent back-scatter glow on tree/bonsai leaves, curtains, petals, lamps and glass.
+  - **Displacement, alpha masks & fractal trees:** lean subdivided relief walls/floors,
+    alpha-cutout foliage & jaali lattices, and over 70 branching trees/bonsais. Toggle
+    house-wide enhancements in Scene → **Realism FX**.
 - **Alloy wheels:** every car now has a profiled tyre, recessed rim barrel with a polished
   lip, five twin spokes, hub, lug nuts and a brake disc with caliper.
 - **Road cars:** sculpted bodies with a separate glasshouse, lamps, mirrors, door shuts,
@@ -82,8 +119,10 @@ photographic maps, every one of them in motion and visible with the naked eye as
 - **Clean view while walking:** menus appear when a walk starts and whenever `Esc` (or
   `M`) is pressed, and tuck away as soon as you move or look around.
 - **Gate pier:** name plate, picture light and gate label are stacked without overlap.
-- **Bedroom 3:** “I love you R 💕” in neon above the bed, carved and gilded in the wall,
-  framed, on both nightstands and embroidered on the bench cushion.
+- **Bedroom 3:** a Harry Potter-inspired, candlelit wizard's bedroom with photographic
+  castle-stone walls, a scarlet four-poster bed, school trunk, owl cage, spellbooks,
+  writing desk, detailed antique books and a vintage case, and a framed "I love you R"
+  keepsake. The ensuite and balcony remain accessible.
 
 ### Vehicle and swing upgrade
 
@@ -221,10 +260,15 @@ src/
     shell.ts               structure, stairs, doors, windows, facade
     roomsGround.ts         ground-floor rooms and furniture
     roomsUpper.ts          upper floor including gaming room and theatre
+    wizardBedroom.ts       themed Bedroom 3, displaced stone and props
+    realism.ts             house-wide planar reflections, flow water, GPU particles, AO & shaders
+    pilotMath.ts           Poisson-disk sampling and tileable flow/turbulence fields
+    fractalTree.ts         recursive garden tree and alpha-masked foliage
     furniture.ts           shared furniture builders
     finishes.ts            floor/wall finishes and small fixtures
     luxury.ts              lighting, art, balconies, balcony canopies, terrace
-    site.ts                plot, garden, driveway, carport, park and backdrop
+    site.ts                plot, garden, driveway, carport, terrace and backdrop
+    parkWaterfall.ts       park mountain, ballistic waterfall, splash physics & stream
     avenue.ts              footpaths, carriageway, markings, lamps, signposts
     streetCoords.ts        shared measurements for the avenue
     life.ts                residents, dog, cat, traffic
@@ -234,12 +278,13 @@ src/
     realtex.ts             real photographic texture loader
     vehicles.ts            car, SUV and motorcycle builders
   assets/tex/              inlined real texture maps
+  assets/models/           inlined CC0 bedroom props
   assets/sky/              inlined moon, planet and ring maps
   types/assets.d.ts        image module typings
 ```
 
 ## Assets and licences
 
-Only texture maps are sourced externally; all meshes are generated by this repository.
+Texture maps and a few bedroom props are sourced externally; the rest of the house is procedural.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the Apache-2.0 licence text in
 `licenses/TheWizardsCode-Textures-LICENSE.txt`.
