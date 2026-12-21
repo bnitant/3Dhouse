@@ -107,3 +107,15 @@ scripts/                  browser profiling and interaction checks
 ## Assets and licences
 
 Texture maps and a few bedroom props are sourced externally; everything else is procedural. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the Apache-2.0 licence text in `licenses/TheWizardsCode-Textures-LICENSE.txt`.
+
+## Latest realism & stability pass
+
+- **No black screen:** removed the multi-pass post/composer path and fixed a GLSL compile error in the ocean vertex shader. Night rendering now uses a brighter moonlight preset and warm concealed-cove ambient lighting.
+- **No stutter:** removed the animated full-screen SVG grain, full-canvas CSS filter, GPU-fence frame skipping and periodic shadow-map refreshes. Static shadows refresh only on lighting/quality changes.
+- **Warm lounge coves:** recessed emissive ceiling strips on both floors and the terrace pergola, plus an ambient/hemisphere wash that spreads a soft warm glow through the project and becomes stronger at night.
+- **Snow boot prints:** visible shaded boot decals are laid on settled snow with each alternating stride; they slowly refill during snowfall and clear when snow melts, alongside the existing compression-map dents.
+- **Real ocean waves:** shoaling Gerstner-style wave trains with sharpened crests, horizontal orbital drift, two breaking fronts, backwash, wind chop, whitecaps and crest spray.
+- **Sit anywhere on sand:** press `F` on any dry sand to sit at that exact spot facing the water; `F` again stands up there. The woven mat remains a dedicated seating place.
+- **Realistic ISS:** detailed lattice truss with diagonal cross-bracing, SARJs, tanks, avionics, antennas, segmented photovoltaic blankets, radiators, pressurized modules, Cupola, Canadarm2 and docked spacecraft. The night pass now lasts about 5.5 minutes, accelerates toward culmination, brightens with phase angle and fades into Earth's shadow.
+
+`scripts/final-check.mjs` verifies day/night brightness, absence of stutter paths, wave shader compilation, boot prints, cove lighting, sand sitting, sandcastles and ISS telescope tracking.

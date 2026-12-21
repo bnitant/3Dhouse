@@ -16,7 +16,6 @@ import { clamp, damp } from "./lib";
 import { buildWorld, type Adjust, type BuiltWorld, type DayMode } from "./world";
 import type { SoundHooks, SwingRide } from "./context";
 import { StillViewCache } from './stillViewCache';
-import { CinematicPost } from './cinematicPost';
 import { shoreX } from "./beach";
 
 export type StepSurface = "indoor" | "outdoor" | "stairs" | "snow" | "sand";
@@ -134,12 +133,10 @@ export class TourEngine {
   private renderer: THREE.WebGLRenderer;
   private softwareGL = false;
   private stillView: StillViewCache | null = null;
-  private cinematic: CinematicPost | null = null;
   private highQuality = false;
   private sampleAt = 0;
   private samples = 0;
   private drawFps = 0;
-  private gpuFence: WebGLSync | null = null;
   private built: BuiltWorld;
   private camera: THREE.PerspectiveCamera;
   private cb: EngineCallbacks;
@@ -178,6 +175,7 @@ export class TourEngine {
   private stepMark = 0;
   private seated = false;
   private beachSeated = false;
+  private sandSeatReturn: { x: number; z: number; y: number; yaw: number } | null = null;
   private telescopeOpen = false;
   private telescopeIndex = 0;
   private readonly telescopeTargetPos = new THREE.Vector3();
@@ -201,8 +199,6 @@ export class TourEngine {
       : Math.min(1.5, Math.max(1, devicePixelRatio || 1));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
-    this.cinematic?.setPixelRatio(ratio);
-    this.cinematic?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.stillView?.invalidate();
@@ -407,13 +403,8 @@ export class TourEngine {
 
     this.built = buildWorld(this.renderer,this.softwareGL);
     if(this.softwareGL)this.stillView=new StillViewCache(this.built.scene);
-    this.cinematic = new CinematicPost(this.renderer, this.built.scene, this.camera);
-    this.cinematic.setEnabled(!this.softwareGL);
     this.built.setQuality(false);
-
     this.handleResize();
-    this.cinematic.setPixelRatio(this.renderer.getPixelRatio());
-    this.cinematic.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
     this.ro = new ResizeObserver(this.handleResize);
     this.ro.observe(this.container);
     window.addEventListener("resize", this.handleResize);
@@ -610,7 +601,6 @@ export class TourEngine {
     this.stillView?.invalidate();
     this.highQuality = high;
     this.built.setQuality(high);
-    this.cinematic?.setEnabled(high && !this.softwareGL);
     this.stillView?.invalidate();
     this.renderer.shadowMap.needsUpdate = true;
     this.handleResize();
@@ -630,8 +620,9 @@ export class TourEngine {
     const onTerrace = this.mode === "fpv" && Math.abs(p.feetY - F2) < 0.35 && p.x > 2.1;
     const nearSwing = this.nearestSwing();
     const beach = this.built.beach;
-    const nearBeachSeat = this.mode === "fpv" && beach.nearSeat(p.x, p.feetY, p.z);
-    const nearSand = this.mode === "fpv" && !this.beachSeated && beach.sandAt(p.x, p.feetY, p.z);
+    const nearSandRaw = this.mode === "fpv" && !this.beachSeated && beach.sandAt(p.x, p.feetY, p.z);
+    const nearBeachSeat = (this.mode === "fpv" && beach.nearSeat(p.x, p.feetY, p.z)) || nearSandRaw;
+    const nearSand = nearSandRaw;
     const nearBeach = this.mode === "fpv" && beach.proximity(p.x, p.feetY, p.z) > 0.12;
     return {
       seated: this.seated,
@@ -817,6 +808,7 @@ export class TourEngine {
     if (this.tabletOpen) return;
     if (this.swingRide || this.seated || this.beachSeated) this.standUp();
     else if (this.built.beach.nearSeat(this.player.x, this.player.feetY, this.player.z)) this.sitOnBeach();
+    else if (this.built.beach.sandAt(this.player.x, this.player.feetY, this.player.z)) this.sitAnywhereOnSand();
     else if (this.nearestSwing()) this.sitOnSwing();
     else this.sitOnSofa();
   }
@@ -825,6 +817,7 @@ export class TourEngine {
     if (this.tabletOpen || this.beachSeated || !this.built.beach.nearSeat(this.player.x, this.player.feetY, this.player.z)) return;
     const seat = this.built.beach.seat;
     const p = this.player;
+    this.sandSeatReturn = null;
     this.beachSeated = true;
     this.handleBlur();
     this.touchMove.x = this.touchMove.y = 0;
@@ -833,6 +826,23 @@ export class TourEngine {
     p.targetYaw = seat.yaw; p.targetPitch = -0.035;
     this.stillView?.invalidate();
     this.cb.onToast?.("Sitting by the sea · F to stand");
+    this.publishLoungePose();
+  }
+
+  /** Sit down calmly on any patch of dry sand, keeping the exact spot. */
+  sitAnywhereOnSand() {
+    const p = this.player;
+    if (this.tabletOpen || this.beachSeated || !this.built.beach.sandAt(p.x, p.feetY, p.z)) return;
+    this.sandSeatReturn = { x: p.x, z: p.z, y: p.feetY, yaw: p.targetYaw };
+    this.beachSeated = true;
+    this.handleBlur();
+    this.touchMove.x = this.touchMove.y = 0;
+    p.vx = p.vz = 0;
+    // Face the water (+x), with a slight downward look toward the surf.
+    p.targetYaw = -Math.PI / 2;
+    p.targetPitch = -0.045;
+    this.stillView?.invalidate();
+    this.cb.onToast?.("Sitting on the sand · F to stand");
     this.publishLoungePose();
   }
 
@@ -893,12 +903,15 @@ export class TourEngine {
     if (this.beachSeated) {
       const seat = this.built.beach.seat;
       const p = this.player;
+      const saved = this.sandSeatReturn;
       this.beachSeated = false;
+      this.sandSeatReturn = null;
       this.handleBlur();
-      p.x = seat.standX; p.z = seat.standZ;
-      p.feetY = p.visualY = this.built.world.supportAt(p.x, p.z, seat.y + 0.2) ?? seat.y;
+      p.x = saved?.x ?? seat.standX;
+      p.z = saved?.z ?? seat.standZ;
+      p.feetY = p.visualY = saved?.y ?? this.built.world.supportAt(p.x, p.z, seat.y + 0.2) ?? seat.y;
       p.vx = p.vz = 0;
-      p.targetYaw = seat.yaw; p.targetPitch = 0;
+      p.targetYaw = saved?.yaw ?? seat.yaw; p.targetPitch = 0;
       this.stillView?.invalidate();
       this.publishLoungePose();
       return;
@@ -1057,23 +1070,14 @@ export class TourEngine {
     this.built.setOcclusionView(this.camera);
 
     this.shadowClock += dt;
-    // Pace drawing, not input: short key presses must still move the walker on a slow GPU.
-    if (this.gpuFence) {
-      if (gl.clientWaitSync(this.gpuFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
-      gl.deleteSync(this.gpuFence);
-      this.gpuFence = null;
-    }
-    if (this.shadowClock >= (this.highQuality ? .85 : 3.5)) {
-      this.shadowClock = 0;
-      this.renderer.shadowMap.needsUpdate = true;
-    }
-    const useCinematic = this.highQuality && !this.softwareGL && !this.telescopeOpen && !this.tabletOpen;
-    if (useCinematic && this.cinematic) {
-      this.cinematic.render();
-    } else if(this.stillView && !this.highQuality && !this.telescopeOpen){
+    // Static shadows refresh only on lighting/quality changes, never per frame.
+    const useDirect = this.telescopeOpen || this.tabletOpen || this.highQuality || !this.stillView;
+    if(useDirect){
+      this.renderer.render(this.built.scene, this.camera);
+    } else {
       const key=[this.built.getTimeOfDay(),this.renderer.toneMappingExposure.toFixed(3),this.built.getRealism(),this.built.getRain(),this.built.getSnow(),this.built.getDiagnostics().rayCacheReady].join(':');
-      this.stillView.draw(this.renderer,this.camera,key);
-    }else this.renderer.render(this.built.scene, this.camera);
+      this.stillView?.draw(this.renderer,this.camera,key);
+    }
     const sampledNow = performance.now();
     if (!this.sampleAt) { this.sampleAt=sampledNow; this.samples=0; }
     this.samples++;
@@ -1084,11 +1088,6 @@ export class TourEngine {
         this.built.limitShading();
       }
       this.samples=0;this.sampleAt=sampledNow;
-    }
-    // Do not queue another expensive frame while a software GPU is still drawing this one.
-    if (this.softwareGL) {
-      this.gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
     }
     if (!this.started) {
       this.started = true;
@@ -1256,9 +1255,7 @@ export class TourEngine {
     this.canvas.removeEventListener("touchend", this.handleTouchEnd);
     this.canvas.removeEventListener("touchcancel", this.handleTouchEnd);
     if (this.locked) document.exitPointerLock?.();
-    if (this.gpuFence) (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.gpuFence);
     this.stillView?.dispose();
-    this.cinematic?.dispose();
     this.built.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

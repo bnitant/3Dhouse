@@ -487,9 +487,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, 
       <div ref={background} className="absolute inset-0">
         {!ready && <img src={startAt ? `./images/${destinations.find(d=>d.id===startAt)?.image ?? 'residence'}.webp` : arrivalImage} alt="" fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />}
         <div ref={hostRef} onPointerDown={hideMenus} className="absolute inset-0 z-0" />
-        <div className="cinematic-finish" aria-hidden="true">
-          <div className="cinematic-grain" />
-        </div>
+        <div className="cinematic-vignette" aria-hidden="true" />
 
         {/* cinematic top and bottom scrims */}
         <div
@@ -718,7 +716,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, 
                 )}
                 {(pose.nearBeachSeat || pose.beachSeated) && (
                   <button className={`lounge-action ${pose.beachSeated ? "stand" : ""}`} onClick={() => engineRef.current?.toggleSit()}>
-                    {pose.beachSeated ? "Stand up from the sand" : "Sit by the sea"} &middot; F
+                    {pose.beachSeated ? "Stand up from the sand" : pose.nearSand ? "Sit on the sand" : "Sit by the sea"} &middot; F
                   </button>
                 )}
                 {pose.nearSand && !pose.beachSeated && (
