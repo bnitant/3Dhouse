@@ -155,7 +155,7 @@ function makeOceanMaterial() {
         float shoal=1.-.62*smoothstep(0.,7.,d);
         float envelope=.78+.22*sin(p.x*.09+p.y*.13);
         vec2 drift=vec2(0.);
-        float h=0., steep=0.;
+        float h=0.;
         vec2 dirs[4];
         dirs[0]=normalize(vec2(1.,.16));
         dirs[1]=normalize(vec2(.83,-.56));
@@ -171,7 +171,6 @@ function makeOceanMaterial() {
           float crest=pow(.5+.5*s,3.2);
           float sharp=pow(.5+.5*s,9.);
           h+=(crest-.30)*a*2.;
-          steep+=sharp*a*k;
           drift+=dir*cos(phase)*a*min(.55,.12+k*.10);
         }
         return vec3(drift.x,h,drift.y);

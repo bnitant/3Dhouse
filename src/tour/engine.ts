@@ -170,7 +170,6 @@ export class TourEngine {
   private hudLabel = "";
   private coarse = false;
   private lockEngagedAt = 0;
-  private shadowClock = 1;
   private feel: Feel = { ...DEFAULT_FEEL };
   private stepMark = 0;
   private seated = false;
@@ -382,7 +381,6 @@ export class TourEngine {
       alpha: false,
       powerPreference: "high-performance",
     });
-    this.canvas.className = "diku-canvas";
     const gl = this.renderer.getContext();
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     this.softwareGL = !!info && /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
@@ -1069,7 +1067,6 @@ export class TourEngine {
     // Portal/room occlusion culling: hide occluded interior detail for exterior views.
     this.built.setOcclusionView(this.camera);
 
-    this.shadowClock += dt;
     // Static shadows refresh only on lighting/quality changes, never per frame.
     const useDirect = this.telescopeOpen || this.tabletOpen || this.highQuality || !this.stillView;
     if(useDirect){
