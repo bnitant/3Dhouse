@@ -8,10 +8,14 @@ import { DEFAULT_ADJUST, type Adjust, type DayMode } from "../tour/world";
 import { Ambience } from "../tour/audio";
 import SceneDock, { type DockState } from "./SceneDock";
 import FpsCounter from "./FpsCounter";
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { destinations, type Destination, type WalkSettings } from './WorldExplorer';
 
 interface ExperienceProps {
   onOpenPlans: () => void;
-  startAt: "arrival" | "skylounge" | null;
+  startAt: Destination | null;
+  initialSettings: WalkSettings;
+  onExit: () => void;
   onAutoStartConsumed?: () => void;
 }
 
@@ -96,14 +100,15 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
   );
 }
 
-export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }: ExperienceProps) {
+export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, initialSettings, onExit }: ExperienceProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<TourEngine | null>(null);
   const autoStartRef = useRef(startAt);
   const fadeTimer = useRef<number | null>(null);
   const stopRefs = useRef(new Map<string, HTMLButtonElement>());
   const audioRef = useRef<Ambience | null>(null);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(initialSettings.muted);
+  const [rayTracing, setRayTracing] = useState(initialSettings.rays);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const [dock, setDock] = useState<DockState>({
@@ -139,7 +144,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
   const [tabletOpen, setTabletOpen] = useState(false);
   const [tabletUsed, setTabletUsed] = useState(false);
   const [songIndex, setSongIndex] = useState(0);
-  const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon", telescopeZoom: 1, snowPlay: false });
+  const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon", telescopeZoom: 1, snowPlay: false, nearBeach: false, nearSand: false, nearBeachSeat: false, beachSeated: false });
   const changeTablet = useCallback((open: boolean) => {
     tabletOpenRef.current = open;
     engineRef.current?.setTabletOpen(open);
@@ -238,18 +243,20 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
+    if (!next) audioRef.current?.start();
     audioRef.current?.setMuted(next);
   };
 
-  const startWith = (eng: TourEngine, id: "arrival" | "skylounge" = "arrival") => {
+  const startWith = (eng: TourEngine, id: Destination = "arrival") => {
     const stop = STOPS.find((s) => s.id === id) ?? STOPS[0];
     eng.startWalkthrough(stop);
     audioRef.current?.start();
     audioRef.current?.setMode(eng.getTimeOfDay());
     audioRef.current?.setMuted(muted);
+    audioRef.current?.setBeachProximity(id === "beach" ? 1 : 0);
     setStarted(true);
     startedRef.current = true;
-    setMenuOpen(id === "arrival");
+    setMenuOpen(true);
     setActiveStop(stop.id);
     setHudLabel(`${stop.group} · ${stop.label}`);
     setShowTouchHint(true);
@@ -258,7 +265,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
     // jerk the view. The user clicks the view (or drags) when ready to look.
   };
 
-  const enter = (id: "arrival" | "skylounge") => {
+  const enter = (id: Destination) => {
     if (ready && engineRef.current) { startWith(engineRef.current, id); return; }
     autoStartRef.current = id;
     audioRef.current ??= new Ambience();
@@ -277,6 +284,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
     startedRef.current = false;
     setMenuOpen(true);
     setStarted(false);
+    onExit();
     setActiveStop(null);
     setLocked(false);
     setFade(false);
@@ -351,12 +359,18 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
     if (!engineRequested) return;
     let cancelled = false;
     let engine: TourEngine | null = null;
-    const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(async () => {
+      await MeshoptSimplifier.ready;
       if (cancelled) return;
       const host = hostRef.current;
       if (!host) return;
       try {
         engine = new TourEngine(host, {
+          onContextLost: () => {
+            if(cancelled)return;
+            setError('The browser released its graphics context. Return to the explorer and restart in Adaptive quality.');
+            audioRef.current?.dispose();
+          },
           onReady: () => {
             if (cancelled) return;
             setReady(true);
@@ -396,10 +410,24 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               audioRef.current?.setWaterfallProximity(waterfallProx);
             }
           },
+          onBeachAudio: (proximity) => {
+            if (!cancelled) audioRef.current?.setBeachProximity(proximity);
+          },
+          onToast: (message) => { if (!cancelled) flash(message); },
+          onAirplaneAudio: (gain, doppler, pan, distNorm, char) => {
+            if (!cancelled) {
+              audioRef.current?.setAirplaneAudio(gain, doppler, pan, distNorm, char);
+            }
+          },
           onLoungePose: (next) => { if (!cancelled) setPose(next); },
           onTablet: () => { if (!cancelled) openTablet(); },
         });
         engineRef.current = engine;
+        if (initialSettings.quality === 'high') engine.setQuality(true);
+        engine.setRayTracing(initialSettings.rays);
+        engine.setTimeOfDay(initialSettings.mode);
+        const firstStop = STOPS.find(s=>s.id===startAt);
+        if(firstStop)engine.startWalkthrough(firstStop);
         const amb = audioRef.current ?? new Ambience();
         audioRef.current = amb;
         engine.setSoundHooks({
@@ -410,6 +438,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
           birdChirp: (volume, pitch) => amb.birdChirp(volume, pitch),
           bump: (strength) => amb.bump(strength),
           snow: (kind, volume) => amb.snow(kind, volume),
+          sandcastle: () => amb.sandcastle(),
         });
         const activeEngine = engine;
         setDock((d) => ({
@@ -453,9 +482,9 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
 
   return (
     <div className="experience-root relative h-dvh w-full select-none overflow-hidden bg-[#14110e] font-sans text-[#f4eee4]">
-      <FpsCounter />
+      {started && <FpsCounter read={() => engineRef.current?.measuredFps ?? 0} />}
       <div ref={background} className="absolute inset-0">
-        {!ready && <img src={arrivalImage} alt="" fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />}
+        {!ready && <img src={startAt ? `./images/${destinations.find(d=>d.id===startAt)?.image ?? 'residence'}.webp` : arrivalImage} alt="" fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />}
         <div ref={hostRef} onPointerDown={hideMenus} className="absolute inset-0 z-0" />
 
         {/* cinematic top and bottom scrims */}
@@ -492,7 +521,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               }`}
             >
               {muted ? <VolumeX size={14} strokeWidth={1.9} /> : <Volume2 size={14} strokeWidth={1.9} />}
-              <span className="hidden sm:inline">{muted ? "Muted" : "Sound"}</span>
+              <span className="hidden sm:inline">{muted ? "Muted" : "Sound on"}</span>
             </button>
             {started && (
               <button
@@ -616,6 +645,9 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
             <div className={`absolute inset-0 ${hudFx}`}>
               <SceneDock
                 state={dock}
+                rays={rayTracing}
+                readStats={()=>engineRef.current?.getRenderStats()}
+                onRays={on => {engineRef.current?.setRayTracing(on);setRayTracing(on);}}
                 locked={locked}
                 coarse={coarse}
                 onMode={setMode}
@@ -668,7 +700,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               </div>
             )}
 
-            {!tabletOpen && !pose.telescopeOpen && (pose.nearSeat || pose.seated || pose.nearTablet || pose.nearSwing || pose.riding || pose.nearTelescope || pose.snowPlay) && (
+            {!tabletOpen && !pose.telescopeOpen && (pose.nearSeat || pose.seated || pose.nearTablet || pose.nearSwing || pose.riding || pose.nearTelescope || pose.snowPlay || pose.nearBeach || pose.nearSand || pose.nearBeachSeat || pose.beachSeated) && (
               <div className="pointer-events-none absolute inset-x-0 bottom-[max(96px,calc(env(safe-area-inset-bottom)+88px))] z-30 flex flex-wrap justify-center gap-2 px-2">
                 {(pose.nearSwing || pose.riding) && (
                   <button className={`lounge-action ${pose.riding ? "stand" : ""}`} onClick={() => engineRef.current?.toggleSit()}>
@@ -678,6 +710,16 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
                 {(pose.nearSeat || pose.seated) && (
                   <button className={`lounge-action ${pose.seated ? "stand" : ""}`} onClick={() => engineRef.current?.toggleSit()}>
                     {pose.seated ? "Stand up" : "Sit on the sofa"} &middot; F
+                  </button>
+                )}
+                {(pose.nearBeachSeat || pose.beachSeated) && (
+                  <button className={`lounge-action ${pose.beachSeated ? "stand" : ""}`} onClick={() => engineRef.current?.toggleSit()}>
+                    {pose.beachSeated ? "Stand up from the sand" : "Sit by the sea"} &middot; F
+                  </button>
+                )}
+                {pose.nearSand && !pose.beachSeated && (
+                  <button className="lounge-action" onClick={() => { if (!engineRef.current?.buildSandcastle()) flash("Move onto dry sand, away from the boardwalk"); }}>
+                    Build sandcastle &middot; C
                   </button>
                 )}
                 {pose.nearTablet && <button className="lounge-action" onClick={openTablet}>Use the tablet &middot; T</button>}
@@ -739,7 +781,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
                     ? coarse
                       ? "Drag to turn · pinch to zoom"
                       : "Drag to turn · scroll to zoom · R resets"
-                    : "Night reveals Gargantua, galaxies, Orion & Earth — switch Scene to Night"}
+                    : "Night reveals ISS, Gargantua, galaxies, Orion & Earth — switch Scene to Night"}
                 </div>
 
                 <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-[#d8bd93]/25 bg-[#14110e]/38 px-2 py-1 text-[#f1e7d8] shadow-[0_10px_30px_rgba(0,0,0,0.3)] backdrop-blur-md">
@@ -842,7 +884,8 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
               <div className="mx-auto mt-9 h-px w-44 overflow-hidden bg-white/10">
                 <div className="loading-bar h-full w-1/2 bg-[#d8bd93]" />
               </div>
-              <div className="mt-4 text-[11px] tracking-[0.16em] text-[#e9dcc6]/60">Lighting the garden…</div>
+              <div className="mt-4 text-[11px] tracking-[0.16em] text-[#e9dcc6]/75">Preparing {destinations.find(d=>d.id===startAt)?.name.toLowerCase() ?? 'the residence'}...</div>
+              <button onClick={onExit} className="mt-6 border-b border-white/30 pb-1 text-xs text-white/75">Back to explorer</button>
             </div>
           </div>
         )}
@@ -859,10 +902,10 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed }
                   Open floor plans
                 </button>
                 <button
-                  onClick={() => window.location.reload()}
+                  onClick={onExit}
                   className="rounded-full border border-white/25 px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-[#f4eee4]/90"
                 >
-                  Try again
+                  Back to explorer
                 </button>
               </div>
             </div>
