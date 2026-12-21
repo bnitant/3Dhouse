@@ -16,6 +16,7 @@ import { clamp, damp } from "./lib";
 import { buildWorld, type Adjust, type BuiltWorld, type DayMode } from "./world";
 import type { SoundHooks, SwingRide } from "./context";
 import { StillViewCache } from './stillViewCache';
+import { CinematicPost } from './cinematicPost';
 import { shoreX } from "./beach";
 
 export type StepSurface = "indoor" | "outdoor" | "stairs" | "snow" | "sand";
@@ -133,6 +134,7 @@ export class TourEngine {
   private renderer: THREE.WebGLRenderer;
   private softwareGL = false;
   private stillView: StillViewCache | null = null;
+  private cinematic: CinematicPost | null = null;
   private highQuality = false;
   private sampleAt = 0;
   private samples = 0;
@@ -196,9 +198,11 @@ export class TourEngine {
     // main source of blur. Adaptive mode now economises shading/LOD, not pixels.
     const ratio = this.highQuality
       ? Math.min(2, Math.max(1, devicePixelRatio || 1))
-      : Math.min(1.25, Math.max(1, devicePixelRatio || 1));
+      : Math.min(1.5, Math.max(1, devicePixelRatio || 1));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
+    this.cinematic?.setPixelRatio(ratio);
+    this.cinematic?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.stillView?.invalidate();
@@ -376,7 +380,13 @@ export class TourEngine {
     this.canvas.setAttribute("aria-label", "Interactive first-person 3D view of Diku house");
     container.appendChild(this.canvas);
 
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
+    this.canvas.className = "diku-canvas";
     const gl = this.renderer.getContext();
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     this.softwareGL = !!info && /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
@@ -397,9 +407,13 @@ export class TourEngine {
 
     this.built = buildWorld(this.renderer,this.softwareGL);
     if(this.softwareGL)this.stillView=new StillViewCache(this.built.scene);
+    this.cinematic = new CinematicPost(this.renderer, this.built.scene, this.camera);
+    this.cinematic.setEnabled(!this.softwareGL);
     this.built.setQuality(false);
 
     this.handleResize();
+    this.cinematic.setPixelRatio(this.renderer.getPixelRatio());
+    this.cinematic.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
     this.ro = new ResizeObserver(this.handleResize);
     this.ro.observe(this.container);
     window.addEventListener("resize", this.handleResize);
@@ -596,6 +610,8 @@ export class TourEngine {
     this.stillView?.invalidate();
     this.highQuality = high;
     this.built.setQuality(high);
+    this.cinematic?.setEnabled(high && !this.softwareGL);
+    this.stillView?.invalidate();
     this.renderer.shadowMap.needsUpdate = true;
     this.handleResize();
   }
@@ -953,8 +969,10 @@ export class TourEngine {
       else if (x < hx(18) && z >= hz(24)) label = "Ground floor · Living room";
       else if (x >= hx(26) && z >= hz(24)) label = "Ground floor · Kitchen & dining";
       else label = "Ground floor · Foyer & stairs";
+    } else if (x > 14 && z > 28) {
+      label = "Society · Clubhouse & pool";
     } else if (z > 21.0) {
-      label = x > 5 ? "Society · Clubhouse & pool" : "Society · Community park";
+      label = "Society · Community park";
     } else if (z > 13.95) {
       label = "Outside · Society avenue";
     } else if (z > 12.2 && x >= 1.8 && x <= 8.5) {
@@ -1049,7 +1067,10 @@ export class TourEngine {
       this.shadowClock = 0;
       this.renderer.shadowMap.needsUpdate = true;
     }
-    if(this.stillView && !this.highQuality && !this.telescopeOpen){
+    const useCinematic = this.highQuality && !this.softwareGL && !this.telescopeOpen && !this.tabletOpen;
+    if (useCinematic && this.cinematic) {
+      this.cinematic.render();
+    } else if(this.stillView && !this.highQuality && !this.telescopeOpen){
       const key=[this.built.getTimeOfDay(),this.renderer.toneMappingExposure.toFixed(3),this.built.getRealism(),this.built.getRain(),this.built.getSnow(),this.built.getDiagnostics().rayCacheReady].join(':');
       this.stillView.draw(this.renderer,this.camera,key);
     }else this.renderer.render(this.built.scene, this.camera);
@@ -1237,6 +1258,7 @@ export class TourEngine {
     if (this.locked) document.exitPointerLock?.();
     if (this.gpuFence) (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.gpuFence);
     this.stillView?.dispose();
+    this.cinematic?.dispose();
     this.built.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

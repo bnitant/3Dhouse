@@ -410,13 +410,20 @@
   letter-spacing: 0.21em;
 }
 .tile-name {
+  display: block;
+  max-width: calc(100% - 25px);
+  padding-right: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: clamp(21px, 1.8vw, 30px);
+  font-size: clamp(19px, 1.55vw, 27px);
   font-weight: 500;
   line-height: 1.13;
   color: #f7f8ef;
   margin-top: 3px;
   letter-spacing: -0.02em;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 38%);
 }
 .tile-arrow {
   position: absolute;

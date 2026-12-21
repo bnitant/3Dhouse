@@ -132,9 +132,17 @@ export default function WorldExplorer({
   const [index, setIndex] = useState(initialScene);
   const scene = destinations[index];
   const [panel, setPanel] = useState<"guide" | "settings" | null>(null);
-  const [quality, setQuality] = useState<"adaptive" | "high">(() =>
-    readPreference("quality", "adaptive") === "high" ? "high" : "adaptive",
-  );
+  const [quality, setQuality] = useState<"adaptive" | "high">(() => {
+    const capableDesktop =
+      window.matchMedia?.("(pointer: fine)").matches &&
+      ((navigator.hardwareConcurrency ?? 8) >= 8 ||
+        ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ??
+          8) >= 8);
+    return readPreference("quality", capableDesktop ? "high" : "adaptive") ===
+      "high"
+      ? "high"
+      : "adaptive";
+  });
   const [rays, setRays] = useState(
     () => readPreference("rays", "on") !== "off",
   );

@@ -248,7 +248,8 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, 
   };
 
   const startWith = (eng: TourEngine, id: Destination = "arrival") => {
-    const stop = STOPS.find((s) => s.id === id) ?? STOPS[0];
+    const routeId = id === "arrival" ? "cinematic" : id;
+    const stop = STOPS.find((s) => s.id === routeId) ?? STOPS[0];
     eng.startWalkthrough(stop);
     audioRef.current?.start();
     audioRef.current?.setMode(eng.getTimeOfDay());
@@ -257,8 +258,8 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, 
     setStarted(true);
     startedRef.current = true;
     setMenuOpen(true);
-    setActiveStop(stop.id);
-    setHudLabel(`${stop.group} · ${stop.label}`);
+    setActiveStop(id === "arrival" ? "arrival" : stop.id);
+    setHudLabel(id === "arrival" ? "Outside · The Courtyard House" : `${stop.group} · ${stop.label}`);
     setShowTouchHint(true);
     // Pointer lock is deliberately not requested automatically: the browser can
     // deliver a large synthetic movement delta when the lock engages, which would
@@ -486,6 +487,9 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, 
       <div ref={background} className="absolute inset-0">
         {!ready && <img src={startAt ? `./images/${destinations.find(d=>d.id===startAt)?.image ?? 'residence'}.webp` : arrivalImage} alt="" fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />}
         <div ref={hostRef} onPointerDown={hideMenus} className="absolute inset-0 z-0" />
+        <div className="cinematic-finish" aria-hidden="true">
+          <div className="cinematic-grain" />
+        </div>
 
         {/* cinematic top and bottom scrims */}
         <div
@@ -827,7 +831,7 @@ export default function Experience({ onOpenPlans, startAt, onAutoStartConsumed, 
                   <ChevronLeft size={16} />
                 </button>
                 <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-                  {STOPS.map((s, i) => (
+                  {STOPS.filter((s) => !s.hidden).map((s, i) => (
                     <button
                       key={s.id}
                       ref={(el) => {
